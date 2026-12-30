@@ -13,7 +13,7 @@ Version of the shared standard: 0.1 (draft). Table data version: 0.1.0 (initial 
 - Witness files (the actual permutation arrays) are plain 7-bit ASCII text files in `submissions/2026-12-30-initial-seed/witnesses/`. All 29 initial witnesses are **staged**: our deterministic verifier passes every file, but no independent human reviewer has checked them yet, so zero rows are marked `VERIFIED`.
 - Where a staged witness has size `staged_m < lb` (for example, `M(10, 7)` has published lower bound `1504` and a staged from-scratch witness of size `1008`), `lb` always records the strongest known published lower bound with its primary citation in `lb_source`, while `staged_m` records the exact checked size of the downloadable witness file. Both appear in `table/history.csv`.
 
-### The two best holders (Josh Means, round table #2467, Dec 29, 2026)
+### The two best holders
 
 Every row in the history view shows two results, so you can see who holds the best bound and who they beat (or the best distinct holder below them):
 
@@ -61,7 +61,7 @@ The exact rules for these labels are in `RULES.md` and `SUBMISSION_FORMAT.md`. I
 
 ## Credits
 
-Every row separates `original_authors`, `lb_source`, `ub_source`, `digitized_by`, `submitter`, `ai_tools_used`, and `reviewer`. Classical algebraic bounds and literature bounds credit their original authors (Blake, Cohen, and Deza 1979; Deza and Vanstone 1978; Klove 2000; Smith and Montemanni 2012; Bogaerts and Dukes 2014; Montemanni, Barta, and Smith 2014; Janiszczak, Lempken, Ostergard, and Staszewski 2015; Bereg, Morales, and Sudborough 2017; Bereg, Levy, and Sudborough 2018). See `CREDITS.md`.
+Every row separates `original_authors`, `lb_source`, `ub_source`, `digitized_by`, `submitter`, `ai_tools_used`, and `reviewer`. Classical algebraic bounds and literature bounds credit their original authors (Bruck and Ryser 1949; Frankl and Deza 1977; Deza and Vanstone 1978; Blake, Cohen, and Deza 1979; Lam, Thiel, and Swiercz 1989; Klove 2000; Janiszczak and Staszewski 2008; Bogaerts 2010; Smith and Montemanni 2012; Bogaerts and Dukes 2014; Montemanni, Barta, and Smith 2014; Janiszczak, Lempken, Ostergard, and Staszewski 2015; Bereg, Morales, and Sudborough 2017; Bereg, Levy, and Sudborough 2018). See `CREDITS.md`.
 
 ## License
 

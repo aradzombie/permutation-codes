@@ -2,7 +2,8 @@
 """Comprehensive positive and broken-copy negative-control test suite.
 
 Runs under `python -I -B`. Verifies valid fixtures pass and all corruption,
-hygiene, staging, self-review, and metadata-violation classes fail cleanly.
+hygiene, staging, self-review, history-consistency, append-only, and
+metadata-violation classes fail cleanly.
 """
 
 from __future__ import annotations
@@ -112,12 +113,12 @@ def run_tests() -> None:
         _write_lf(
             t_staged / "table/m_table.csv",
             TABLE_HEADER
-            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,unknown,,,,demo,4,{rel_w},{sha},verify.py\n",
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,no,,,,demo,4,{rel_w},{sha},verify.py\n",
         )
         _write_lf(
             t_staged / "table/history.csv",
             HIST_HEADER
-            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,unknown,,,2026-12-30,Initial staged seed\n",
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,no,,,2026-12-30,Initial staged seed\n",
         )
         ok, errs, _ = pv.verify_table(t_staged)
         assert ok, f"Test 7 failed: {errs}"
@@ -130,12 +131,12 @@ def run_tests() -> None:
         _write_lf(
             t_tamper / "table/m_table.csv",
             TABLE_HEADER
-            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,unknown,,,,demo,4,{rel_w},{'0'*64},verify.py\n",
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,no,,,,demo,4,{rel_w},{'0'*64},verify.py\n",
         )
         _write_lf(
             t_tamper / "table/history.csv",
             HIST_HEADER
-            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,unknown,,,2026-12-30,Initial\n",
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,no,,,2026-12-30,Initial\n",
         )
         ok, errs, _ = pv.verify_table(t_tamper)
         assert not ok and any("staged_sha256 mismatch" in e for e in errs), f"Test 8 failed: {errs}"
@@ -148,12 +149,12 @@ def run_tests() -> None:
         _write_lf(
             t_self / "table/m_table.csv",
             TABLE_HEADER
-            + f"4,4,4,4,PROVED_OPTIMAL,VERIFIED,{ver_w},{vsha},Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Alice,Alice,unknown,v0.1.0,Alice,2026-12-30,self-reviewed,,,,\n",
+            + f"4,4,4,4,PROVED_OPTIMAL,VERIFIED,{ver_w},{vsha},Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Alice,Alice,no,v0.1.0,Alice,2026-12-30,self-reviewed,,,,\n",
         )
         _write_lf(
             t_self / "table/history.csv",
             HIST_HEADER
-            + f"E001,M(4;4),4,ACTIVE,,VERIFIED,{ver_w},{vsha},Blake-Cohen-Deza 1979,Alice,Alice,unknown,v0.1.0,Alice,2026-12-30,self-reviewed\n",
+            + f"E001,M(4;4),4,ACTIVE,,VERIFIED,{ver_w},{vsha},Blake-Cohen-Deza 1979,Alice,Alice,no,v0.1.0,Alice,2026-12-30,self-reviewed\n",
         )
         ok, errs, _ = pv.verify_table(t_self)
         assert not ok and any("self-review forbidden" in e for e in errs), f"Test 9 failed: {errs}"
@@ -165,12 +166,12 @@ def run_tests() -> None:
         _write_lf(
             t_badstage / "table/m_table.csv",
             TABLE_HEADER
-            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Alice,Alice,unknown,,,,bad,5,{ver_w},{vsha},verify.py\n",
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Alice,Alice,no,,,,bad,5,{ver_w},{vsha},verify.py\n",
         )
         _write_lf(
             t_badstage / "table/history.csv",
             HIST_HEADER
-            + f"E001,M(4;4),4,ACTIVE,,STAGED,{ver_w},{vsha},Blake-Cohen-Deza 1979,Alice,Alice,unknown,,,2026-12-30,bad\n",
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{ver_w},{vsha},Blake-Cohen-Deza 1979,Alice,Alice,no,,,2026-12-30,bad\n",
         )
         ok, errs, _ = pv.verify_table(t_badstage)
         assert not ok and any("staged_m=5" in e for e in errs) and any("must start with 'submissions/'" in e for e in errs), f"Test 10 failed: {errs}"
@@ -206,7 +207,92 @@ def run_tests() -> None:
         assert any("forbidden executable" in e for e in errs), f"Test 14 failed: {errs}"
         passed += 1
 
-    print(f"ALL {passed}/{passed} VERIFIER AND METADATA SELF-TESTS PASSED (2 positive, {passed - 2} negative controls rejected).")
+        # 15. STAGED history value != table staged_m (and witness size) rejected
+        t_hist_val = tmp / "t_hist_val"
+        _write_lf(t_hist_val / rel_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_hist_val / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,yes,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_hist_val / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),999,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-30,Inflated history value\n",
+        )
+        ok, errs, _ = pv.verify_table(t_hist_val)
+        assert not ok and any("STAGED value=999 != witness size=4" in e for e in errs) and any("STAGED history value=999 != table staged_m=4" in e for e in errs), f"Test 15 failed: {errs}"
+        passed += 1
+
+        # 16. Table lb != highest ACTIVE history value rejected
+        t_lb_mismatch = tmp / "t_lb_mismatch"
+        _write_lf(t_lb_mismatch / rel_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_lb_mismatch / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,3,10,12,OPEN,STAGED,,,Lit LB 10,Singleton 12,Orig Auth,Test User,Test User,yes,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_lb_mismatch / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;3),8,ACTIVE,,CITED,,,Orig Auth,none,import,unknown,,,unknown,Wrong CITED value 8 vs table lb 10\n"
+            + f"E002,M(4;3),4,ACTIVE,,STAGED,{rel_w},{sha},Test User,Test User,Test User,yes,,,2026-12-30,Staged 4\n",
+        )
+        ok, errs, _ = pv.verify_table(t_lb_mismatch)
+        assert not ok and any("highest ACTIVE value=8 != table lb=10" in e for e in errs), f"Test 16 failed: {errs}"
+        passed += 1
+
+        # 17. Orphan ACTIVE history parameter_key missing from m_table.csv rejected
+        t_orphan = tmp / "t_orphan"
+        _write_lf(t_orphan / rel_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_orphan / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,yes,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_orphan / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-30,Initial\n"
+            + "E002,M(9;9),9,ACTIVE,,CITED,,,Phantom Author,none,import,unknown,,,unknown,Not in m_table.csv\n",
+        )
+        ok, errs, _ = pv.verify_table(t_orphan)
+        assert not ok and any("ACTIVE parameter_key 'M(9;9)' does not exist in table/m_table.csv" in e for e in errs), f"Test 17 failed: {errs}"
+        passed += 1
+
+        # 18. Append-only history check: valid append + ACTIVE->SUPERSEDED passes; deletion and mutation fail
+        base_h = tmp / "hist_base.csv"
+        _write_lf(
+            base_h,
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-30,Initial\n",
+        )
+        good_h = tmp / "hist_good.csv"
+        _write_lf(
+            good_h,
+            HIST_HEADER
+            + f"E001,M(4;4),4,SUPERSEDED,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-30,Initial\n"
+            + f"E002,M(4;4),4,ACTIVE,E001,VERIFIED,{ver_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,v0.1.0,Reviewer-B,2026-12-31,Promoted\n",
+        )
+        ok, errs = pv.verify_history_append_only(base_h, good_h)
+        assert ok, f"Test 18a (valid append-only) failed: {errs}"
+
+        del_h = tmp / "hist_del.csv"
+        _write_lf(del_h, HIST_HEADER)
+        ok, errs = pv.verify_history_append_only(base_h, del_h)
+        assert not ok and any("was deleted" in e for e in errs), f"Test 18b (deleted row) failed: {errs}"
+
+        mut_h = tmp / "hist_mut.csv"
+        _write_lf(
+            mut_h,
+            HIST_HEADER
+            + f"E001,M(4;4),5,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-30,Initial\n",
+        )
+        ok, errs = pv.verify_history_append_only(base_h, mut_h)
+        assert not ok and any("mutated immutable field 'value'" in e for e in errs), f"Test 18c (mutated value) failed: {errs}"
+        passed += 1
+
+    print(f"ALL {passed}/{passed} VERIFIER, HISTORY, AND METADATA SELF-TESTS PASSED.")
 
 
 if __name__ == "__main__":

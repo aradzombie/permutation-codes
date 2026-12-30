@@ -58,5 +58,19 @@ jobs:
       - name: Compute top-2 distinct-holder view over table/history.csv
         run: python -I -B verifier/top2.py --history table/history.csv
 
+      - name: Enforce append-only table/history.csv on pull requests
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          if git cat-file -e "$BASE_SHA:table/history.csv" 2>/dev/null; then
+            TMP_OLD="$(mktemp)"
+            git show "$BASE_SHA:table/history.csv" > "$TMP_OLD"
+            python -I -B verifier/verify.py --check-append-only "$TMP_OLD" --table-root .
+            rm -f "$TMP_OLD"
+          else
+            echo "PASS: table/history.csv is new in this PR."
+          fi
+
       - name: Check submission metadata, AI disclosure, and file hygiene
         run: python -I -B verifier/check_submission_meta.py --submissions-root submissions

@@ -6,7 +6,7 @@ Submission-Kind: tie-witness
 Target-Parameters: 29 initial permutation code witnesses for M(n, d) across n=4..16 (16 exact optima, 4 matching open-gap literature lower bounds, 9 from-scratch open-gap witnesses below published lower bounds)
 Original-Authors: Classical and published bounds credited per row in table/m_table.csv (Blake, Cohen, and Deza 1979; Klove 2000; Smith and Montemanni 2012; Janiszczak, Lempken, Ostergard, and Staszewski 2015; Bereg, Morales, and Sudborough 2017)
 Digitized-By: Josh Means with Gemini (Google) and GPT (OpenAI) - all 29 witnesses generated from scratch from algebraic definitions or C++ search without external codebook downloads
-Source-Reference: Primary literature bounds cited per row in table/m_table.csv and CREDITS.md (Blake-Cohen-Deza 1979; Deza-Vanstone 1978; Klove 2000; Smith-Montemanni 2012; Bogaerts-Dukes 2014; Montemanni-Barta-Smith 2014; Janiszczak-Lempken-Ostergard-Staszewski 2015; Bereg-Morales-Sudborough 2017; Bereg-Levy-Sudborough 2018)
+Source-Reference: Primary literature bounds cited per row in table/m_table.csv and CREDITS.md (Bruck-Ryser 1949; Frankl-Deza 1977; Deza-Vanstone 1978; Blake-Cohen-Deza 1979; Lam-Thiel-Swiercz 1989; Klove 2000; Janiszczak-Staszewski 2008; Bogaerts 2010; Smith-Montemanni 2012; Bogaerts-Dukes 2014; Montemanni-Barta-Smith 2014; Janiszczak-Lempken-Ostergard-Staszewski 2015; Bereg-Morales-Sudborough 2017; Bereg-Levy-Sudborough 2018)
 Prior-Work-Credit: None (all 29 witness files generated 100% from scratch from mathematical group definitions or from-scratch C++ search; literature values used strictly as comparison bounds)
 Reuse-Rights: Original-Work-CC-BY-4.0
 AI-Tools-Used: yes

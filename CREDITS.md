@@ -34,8 +34,8 @@ All 29 staged witness files in `submissions/2026-12-30-initial-seed/witnesses/` 
 ### Classical Sharply Transitive Groups and Singleton Bound
 - **original_authors:** I. F. Blake, G. Cohen, and M. Deza (1979); P. Frankl and M. Deza (1977); M. Deza and S. A. Vanstone (1978).
 - **lb_source:** I. F. Blake, G. Cohen, and M. Deza, "Coding with permutations", *Information and Control* 43(1):1-19 (1979) (`C_n`, `A_n`, `AGL(1, q)`, `PGL(2, q)`).
-- **ub_source:** M. Deza and S. A. Vanstone, "Bounds for permutation arrays", *J. Statist. Plann. Inference* 2(2):197-209 (1978), Singleton bound `M(n, d) <= n! / (d - 1)!` (also P. Frankl and M. Deza, *J. Combin. Theory Ser. A* 22:352-360, 1977).
-- **ai_tools_used:** `unknown` (historical mathematical theorems); explicit witness listings reconstructed from definitions in 2026 by Josh Means with Gemini and GPT.
+- **ub_source:** M. Deza and S. A. Vanstone, "Bounds for permutation arrays", *J. Statist. Plann. Inference* 2(2):197-209 (1978), Singleton bound `M(n, d) <= n! / (d - 1)!` (also P. Frankl and M. Deza, *J. Combin. Theory Ser. A* 22(3):352-360, 1977).
+- **ai_tools_used:** `yes` on the 15 staged 2026 witness rows in `table/m_table.csv` and `table/history.csv` (explicit witness files generated from closed-form algebraic definitions using AI-assisted scripts written with Gemini and GPT; the underlying 1979 mathematical theorems themselves have `unknown` historical tool use).
 
 ### Exact Classification of M(6, 5) = 18
 - **original_authors:** T. Klove (2000).
@@ -49,8 +49,10 @@ All 29 staged witness files in `submissions/2026-12-30-initial-seed/witnesses/` 
 - **Bereg, Morales, and Sudborough (2017):** S. Bereg, L. Morales, and I. H. Sudborough, "Extending permutation arrays: improving MOLS bounds", *Designs, Codes and Cryptography* 83(3):661-683 (2017) - cited for `M(10, 7) >= 1504` (compiled in Table 1 of Bereg, Levy, and Sudborough, arXiv:1511.04494 / *DCC* 86:1095-1111, 2018).
 
 ### Tighter Published Upper Bounds for Open Gaps
-- **Lam, Thiel, and Swiercz (1989):** C. W. H. Lam, L. Thiel, and S. Swiercz, "The non-existence of finite projective planes of order 10", *Canadian Journal of Mathematics* 41(6):1117-1123 (1989) - excludes `M(10, 9) = 90`, yielding `M(10, 9) <= 89`.
-- **Bogaerts and Dukes (2014):** M. Bogaerts and P. Dukes, "Semidefinite programming for permutation codes", *Designs, Codes and Cryptography* 71:227-245 (2014) / arXiv:1212.1185 - cited for `M(7, 4) <= 535`.
-- **Montemanni, Barta, and Smith (2014):** R. Montemanni, J. Barta, and D. H. Smith, "Permutation codes: a new upper bound for M(7,5)", *Proc. 2014 Int. Conf. on Informatics and Advanced Computing (ICIAC)*, pp. 1-3 (2014) - cited for `M(7, 5) <= 122`.
+- **Bruck and Ryser (1949):** R. H. Bruck and H. J. Ryser, "The nonexistence of certain finite projective planes", *Canadian Journal of Mathematics* 1(1):88-93 (1949) - excludes a projective plane of order 14, yielding `M(14, 13) <= 181` (and via shortening, `M(15, 13) <= 15 * 181 = 2715`).
+- **Frankl and Deza (1977) / Bogaerts (2010):** P. Frankl and M. Deza, "On the maximum number of permutations with given maximal or minimal distance", *J. Combin. Theory Ser. A* 22(3):352-360 (1977) and M. Bogaerts, "New upper bounds for the size of permutation codes via linear programming", *Electronic Journal of Combinatorics* 17(1):#R135 (2010) - shortening inequality `M(n, d) <= n * M(n - 1, d)`, yielding `M(8, 5) <= 8 * 122 = 976`, `M(11, 9) <= 11 * 89 = 979`, and `M(15, 13) <= 15 * 181 = 2715`.
+- **Lam, Thiel, and Swiercz (1989):** C. W. H. Lam, L. Thiel, and S. Swiercz, "The non-existence of finite projective planes of order 10", *Canadian Journal of Mathematics* 41(6):1117-1123 (1989) - excludes `M(10, 9) = 90`, yielding `M(10, 9) <= 89` (and via shortening, `M(11, 9) <= 11 * 89 = 979`).
+- **Bogaerts and Dukes (2014):** M. Bogaerts and P. Dukes, "Semidefinite programming for permutation codes", *Discrete Mathematics* 326:34-43 (2014), DOI:10.1016/j.disc.2014.03.002 / arXiv:1212.1185 - cited for `M(7, 4) <= 535`.
+- **Montemanni, Barta, and Smith (2014):** R. Montemanni, J. Barta, and D. H. Smith, "Permutation codes: a new upper bound for M(7,5)", *Proc. 2014 Int. Conf. on Informatics and Advanced Computing (ICIAC)*, pp. 1-3 (2014) - cited for `M(7, 5) <= 122` (and via shortening, `M(8, 5) <= 8 * 122 = 976`).
 
 None of the cited authors have reviewed or endorsed this repository.

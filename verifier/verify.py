@@ -10,13 +10,16 @@ Checks:
      exact permutation validation, zero duplicates, exact pairwise Hamming distance >= d.
   2. Full table (--table-root <dir>):
      - table/m_table.csv schema (18 STANDARD columns + 4 staging columns), ASCII/LF hygiene,
-       non-empty distinct lb_source/ub_source, ai_tools_used enum, Singleton bound,
+       non-empty lb_source/ub_source, ai_tools_used enum, Singleton bound,
        lb <= ub, optimality consistency, monotonicity across (n, d),
        no self-review (reviewer != submitter) on VERIFIED rows,
        exact SHA-256 and mathematical check of every VERIFIED and STAGED witness.
      - table/history.csv schema, ASCII/LF hygiene, entry_id uniqueness, supersedes links,
-       exact SHA-256 checks for STAGED/VERIFIED history rows, and coverage of all
-       (n, d) parameter keys in table/m_table.csv.
+       exact SHA-256 and row-count checks for STAGED/VERIFIED history rows,
+       STAGED history value == table staged_m, table lb == max(ACTIVE history value),
+       and exact 1-to-1 coverage of ACTIVE history parameter keys vs table/m_table.csv.
+  3. Append-only ledger check (--check-append-only <base_history.csv> --table-root <dir>):
+     Ensures no existing history.csv row was deleted or had immutable fields mutated.
 
 Exit codes:
   0  PASS
@@ -78,6 +81,28 @@ REQUIRED_HISTORY_COLUMNS = (
     "event_utc",
     "event_reason",
 )
+
+IMMUTABLE_HISTORY_FIELDS = (
+    "parameter_key",
+    "value",
+    "supersedes_entry_id",
+    "witness_file",
+    "sha256",
+    "original_authors",
+    "digitized_by",
+    "submitter",
+    "ai_tools_used",
+    "event_utc",
+)
+
+ALLOWED_STATE_TRANSITIONS = {
+    ("ACTIVE", "ACTIVE"),
+    ("ACTIVE", "SUPERSEDED"),
+    ("ACTIVE", "RETRACTED"),
+    ("SUPERSEDED", "SUPERSEDED"),
+    ("SUPERSEDED", "RETRACTED"),
+    ("RETRACTED", "RETRACTED"),
+}
 
 ALLOWED_STATUS = {"VERIFIED", "STAGED", "CITED", "OPEN", "RETRACTED"}
 ALLOWED_OPTIMALITY = {"PROVED_OPTIMAL", "OPEN"}
@@ -204,7 +229,16 @@ def _check_safe_relpath(rel: str, required_prefix: str) -> str | None:
     return None
 
 
-def verify_history(root: pathlib.Path, expected_pkeys: set[str], verified_shas: dict[str, str]) -> list[str]:
+def _count_witness_rows(path: pathlib.Path) -> int:
+    text = path.read_bytes().decode("ascii")
+    return sum(1 for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#"))
+
+
+def verify_history(
+    root: pathlib.Path,
+    table_meta: dict[str, dict],
+    verified_witnesses: dict[str, tuple[str, int]],
+) -> list[str]:
     errors: list[str] = []
     hist_path = root / "table" / "history.csv"
     if not hist_path.is_file():
@@ -226,6 +260,7 @@ def verify_history(root: pathlib.Path, expected_pkeys: set[str], verified_shas: 
 
     seen_ids: set[str] = set()
     active_pkeys: set[str] = set()
+    active_vals: dict[str, list[int]] = {}
     for idx, r in enumerate(rows, 2):
         eid = r["entry_id"].strip()
         if not eid:
@@ -236,9 +271,11 @@ def verify_history(root: pathlib.Path, expected_pkeys: set[str], verified_shas: 
         seen_ids.add(eid)
 
         pkey = r["parameter_key"].strip()
-        if not re.match(r"^M\(\d+;\d+\)$", pkey):
+        m_key = re.match(r"^M\((\d+);(\d+)\)$", pkey)
+        if not m_key:
             errors.append(f"history.csv row {idx}: invalid parameter_key '{pkey}' (expected M(n;d))")
 
+        val: int | None = None
         try:
             val = int(r["value"])
             if val < 1:
@@ -251,6 +288,12 @@ def verify_history(root: pathlib.Path, expected_pkeys: set[str], verified_shas: 
             errors.append(f"history.csv row {idx}: invalid record_state '{rstate}'")
         if rstate == "ACTIVE":
             active_pkeys.add(pkey)
+            if val is not None:
+                active_vals.setdefault(pkey, []).append(val)
+            if pkey not in table_meta:
+                errors.append(
+                    f"history.csv row {idx}: ACTIVE parameter_key '{pkey}' does not exist in table/m_table.csv"
+                )
 
         status = r["status"].strip()
         if status not in ALLOWED_STATUS:
@@ -279,18 +322,46 @@ def verify_history(root: pathlib.Path, expected_pkeys: set[str], verified_shas: 
                 path_err = _check_safe_relpath(wf, "table/witnesses/")
                 if path_err:
                     errors.append(f"history.csv row {idx}: {path_err}")
-                elif wf in verified_shas and verified_shas[wf] != sha:
-                    errors.append(f"history.csv row {idx}: sha256 mismatch for {wf}")
-                elif wf not in verified_shas:
+                elif wf in verified_witnesses:
+                    vsha, vm = verified_witnesses[wf]
+                    if vsha != sha:
+                        errors.append(f"history.csv row {idx}: sha256 mismatch for {wf}")
+                    if val is not None and vm != val:
+                        errors.append(
+                            f"history.csv row {idx}: VERIFIED value={val} != witness size={vm} for {wf}"
+                        )
+                else:
                     fp = root / wf
                     if not fp.is_file():
                         errors.append(f"history.csv row {idx}: missing witness_file {wf}")
-                    elif hashlib.sha256(fp.read_bytes()).hexdigest() != sha:
-                        errors.append(f"history.csv row {idx}: sha256 mismatch on disk for {wf}")
+                    else:
+                        h_errs, raw = check_file_hygiene(fp)
+                        if h_errs:
+                            errors.append(f"history.csv row {idx}: {'; '.join(h_errs)}")
+                        elif hashlib.sha256(raw).hexdigest() != sha:
+                            errors.append(f"history.csv row {idx}: sha256 mismatch on disk for {wf}")
+                        elif val is not None and _count_witness_rows(fp) != val:
+                            errors.append(
+                                f"history.csv row {idx}: VERIFIED value={val} != witness row count for {wf}"
+                            )
             if not rev or not r["verifier_revision"].strip():
                 errors.append(f"history.csv row {idx}: VERIFIED entry missing reviewer or verifier_revision")
             elif rev.lower() == sub.lower():
                 errors.append(f"history.csv row {idx}: self-review forbidden (reviewer == submitter '{rev}')")
+            if rstate == "ACTIVE" and pkey in table_meta:
+                tm = table_meta[pkey]
+                if tm["status"] != "VERIFIED":
+                    errors.append(
+                        f"history.csv row {idx}: ACTIVE VERIFIED row for {pkey} conflicts with table status '{tm['status']}'"
+                    )
+                elif val is not None and val != tm["lb"]:
+                    errors.append(
+                        f"history.csv row {idx}: ACTIVE VERIFIED value={val} != table lb={tm['lb']} for {pkey}"
+                    )
+                if wf and tm["witness_file"] and wf != tm["witness_file"]:
+                    errors.append(
+                        f"history.csv row {idx}: ACTIVE VERIFIED witness_file '{wf}' != table witness_file '{tm['witness_file']}'"
+                    )
         elif status == "STAGED":
             if not wf or not SHA256_RE.match(sha):
                 errors.append(f"history.csv row {idx}: STAGED entry missing witness_file or valid sha256")
@@ -298,16 +369,45 @@ def verify_history(root: pathlib.Path, expected_pkeys: set[str], verified_shas: 
                 path_err = _check_safe_relpath(wf, "submissions/")
                 if path_err:
                     errors.append(f"history.csv row {idx}: {path_err}")
-                elif wf in verified_shas and verified_shas[wf] != sha:
-                    errors.append(f"history.csv row {idx}: sha256 mismatch for {wf}")
-                elif wf not in verified_shas:
+                elif wf in verified_witnesses:
+                    vsha, vm = verified_witnesses[wf]
+                    if vsha != sha:
+                        errors.append(f"history.csv row {idx}: sha256 mismatch for {wf}")
+                    if val is not None and vm != val:
+                        errors.append(
+                            f"history.csv row {idx}: STAGED value={val} != witness size={vm} for {wf}"
+                        )
+                else:
                     fp = root / wf
                     if not fp.is_file():
                         errors.append(f"history.csv row {idx}: missing staged witness_file {wf}")
-                    elif hashlib.sha256(fp.read_bytes()).hexdigest() != sha:
-                        errors.append(f"history.csv row {idx}: sha256 mismatch on disk for {wf}")
+                    else:
+                        h_errs, raw = check_file_hygiene(fp)
+                        if h_errs:
+                            errors.append(f"history.csv row {idx}: {'; '.join(h_errs)}")
+                        elif hashlib.sha256(raw).hexdigest() != sha:
+                            errors.append(f"history.csv row {idx}: sha256 mismatch on disk for {wf}")
+                        elif val is not None and _count_witness_rows(fp) != val:
+                            errors.append(
+                                f"history.csv row {idx}: STAGED value={val} != witness row count for {wf}"
+                            )
             if rev or r["verifier_revision"].strip():
                 errors.append(f"history.csv row {idx}: STAGED entry must have empty reviewer and verifier_revision")
+            if rstate == "ACTIVE" and pkey in table_meta:
+                tm = table_meta[pkey]
+                if tm["status"] != "STAGED":
+                    errors.append(
+                        f"history.csv row {idx}: ACTIVE STAGED row for {pkey} conflicts with table status '{tm['status']}'"
+                    )
+                else:
+                    if val is not None and tm["staged_m"] is not None and val != tm["staged_m"]:
+                        errors.append(
+                            f"history.csv row {idx}: STAGED history value={val} != table staged_m={tm['staged_m']} for {pkey}"
+                        )
+                    if wf != tm["staged_witness"] or sha != tm["staged_sha256"]:
+                        errors.append(
+                            f"history.csv row {idx}: STAGED history witness/sha256 does not match table staged_witness for {pkey}"
+                        )
 
     # Validate supersedes links after full scan
     for idx, r in enumerate(rows, 2):
@@ -315,11 +415,61 @@ def verify_history(root: pathlib.Path, expected_pkeys: set[str], verified_shas: 
         if sup and sup not in seen_ids:
             errors.append(f"history.csv row {idx}: supersedes_entry_id '{sup}' does not exist")
 
+    expected_pkeys = set(table_meta.keys())
     missing_pkeys = sorted(expected_pkeys - active_pkeys)
     if missing_pkeys:
         errors.append(f"history.csv: missing ACTIVE entries for table parameter_keys {missing_pkeys}")
 
+    # Verify table lb == highest ACTIVE history value for every parameter key
+    for pkey, tm in sorted(table_meta.items()):
+        if pkey in active_vals and active_vals[pkey]:
+            max_active = max(active_vals[pkey])
+            if max_active != tm["lb"]:
+                errors.append(
+                    f"history.csv: highest ACTIVE value={max_active} != table lb={tm['lb']} for {pkey}"
+                )
+
     return errors
+
+
+def verify_history_append_only(old_hist_path: pathlib.Path, new_hist_path: pathlib.Path) -> tuple[bool, list[str]]:
+    errors: list[str] = []
+    if not old_hist_path.is_file():
+        return False, [f"Missing base history file: {old_hist_path}"]
+    if not new_hist_path.is_file():
+        return False, [f"Missing current history file: {new_hist_path}"]
+
+    with old_hist_path.open("r", encoding="ascii", newline="") as f:
+        old_rows = {r["entry_id"].strip(): r for r in csv.DictReader(f)}
+    with new_hist_path.open("r", encoding="ascii", newline="") as f:
+        new_rows = {r["entry_id"].strip(): r for r in csv.DictReader(f)}
+
+    for eid, old_r in sorted(old_rows.items()):
+        if eid not in new_rows:
+            errors.append(f"append-only violation: entry_id '{eid}' was deleted from table/history.csv")
+            continue
+        new_r = new_rows[eid]
+        for field in IMMUTABLE_HISTORY_FIELDS:
+            if old_r.get(field, "") != new_r.get(field, ""):
+                errors.append(
+                    f"append-only violation: entry_id '{eid}' mutated immutable field '{field}' "
+                    f"('{old_r.get(field, '')}' -> '{new_r.get(field, '')}')"
+                )
+        old_state = old_r.get("record_state", "").strip()
+        new_state = new_r.get("record_state", "").strip()
+        if (old_state, new_state) not in ALLOWED_STATE_TRANSITIONS:
+            errors.append(
+                f"append-only violation: entry_id '{eid}' illegal record_state transition "
+                f"'{old_state}' -> '{new_state}'"
+            )
+        old_st = old_r.get("status", "").strip()
+        new_st = new_r.get("status", "").strip()
+        if old_st != new_st and not (new_st == "RETRACTED" and new_state == "RETRACTED"):
+            errors.append(
+                f"append-only violation: entry_id '{eid}' illegal status change '{old_st}' -> '{new_st}'"
+            )
+
+    return len(errors) == 0, errors
 
 
 def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
@@ -333,7 +483,8 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
 
     errors: list[str] = []
     rows_by_nd: dict[tuple[int, int], tuple[int, int | None, str]] = {}
-    verified_shas: dict[str, str] = {}
+    table_meta: dict[str, dict] = {}
+    verified_witnesses: dict[str, tuple[str, int]] = {}
     counts = {"rows": 0, "VERIFIED": 0, "STAGED": 0, "CITED": 0, "OPEN": 0, "RETRACTED": 0, "witnesses_checked": 0}
 
     with csv_path.open("r", encoding="ascii", newline="") as f:
@@ -414,6 +565,7 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
             ssha = r["staged_sha256"].strip()
             schk = r["staged_check"].strip()
 
+            sm_int: int | None = None
             if status == "VERIFIED":
                 if not wf or not SHA256_RE.match(sha):
                     errors.append(f"Row {idx}: VERIFIED row missing witness_file or valid 64-hex sha256")
@@ -428,7 +580,7 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
                         elif info["sha256"] != sha:
                             errors.append(f"Row {idx} ({wf}): sha256 mismatch got={info['sha256']} expected={sha}")
                         else:
-                            verified_shas[wf] = sha
+                            verified_witnesses[wf] = (sha, info["m"])
                             counts["witnesses_checked"] += 1
                 if not vrev or not rev or not DATE_RE.match(vutc):
                     errors.append(f"Row {idx}: VERIFIED row missing verifier_revision, reviewer, or YYYY-MM-DD verified_utc")
@@ -440,30 +592,43 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
                         f"Row {idx}: STAGED row must leave witness_file, sha256, verifier_revision, reviewer, verified_utc empty"
                     )
                 try:
-                    sm = int(sm_raw)
+                    sm_int = int(sm_raw)
                 except ValueError:
                     errors.append(f"Row {idx}: STAGED row has invalid staged_m '{sm_raw}'")
-                    sm = None
-                if sm is not None and not (1 <= sm <= lb):
-                    errors.append(f"Row {idx}: staged_m={sm} must satisfy 1 <= staged_m <= lb={lb}")
+                    sm_int = None
+                if sm_int is not None and not (1 <= sm_int <= lb):
+                    errors.append(f"Row {idx}: staged_m={sm_int} must satisfy 1 <= staged_m <= lb={lb}")
                 if not swf or not SHA256_RE.match(ssha) or not schk:
                     errors.append(f"Row {idx}: STAGED row missing staged_witness, valid 64-hex staged_sha256, or staged_check")
                 else:
                     path_err = _check_safe_relpath(swf, "submissions/")
                     if path_err:
                         errors.append(f"Row {idx}: {path_err}")
-                    elif sm is not None:
-                        ok, msg, info = verify_codebook_file(root / swf, expected_n=n, expected_d=d, expected_m=sm)
+                    elif sm_int is not None:
+                        ok, msg, info = verify_codebook_file(root / swf, expected_n=n, expected_d=d, expected_m=sm_int)
                         if not ok:
                             errors.append(f"Row {idx} ({swf}): {msg}")
                         elif info["sha256"] != ssha:
                             errors.append(f"Row {idx} ({swf}): staged_sha256 mismatch got={info['sha256']} expected={ssha}")
                         else:
-                            verified_shas[swf] = ssha
+                            verified_witnesses[swf] = (ssha, info["m"])
                             counts["witnesses_checked"] += 1
             elif status in ("CITED", "OPEN"):
                 if any((wf, sha, vrev, rev, vutc, sm_raw, swf, ssha, schk)):
                     errors.append(f"Row {idx}: {status} row must leave witness and staging fields empty")
+
+            table_meta[f"M({n};{d})"] = {
+                "n": n,
+                "d": d,
+                "lb": lb,
+                "ub": ub,
+                "status": status,
+                "witness_file": wf,
+                "sha256": sha,
+                "staged_m": sm_int,
+                "staged_witness": swf,
+                "staged_sha256": ssha,
+            }
 
     # Monotonicity checks across present entries
     for (n, d), (lb, _, _) in rows_by_nd.items():
@@ -472,8 +637,7 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
         if (n - 1, d) in rows_by_nd and lb < rows_by_nd[(n - 1, d)][0]:
             errors.append(f"Monotonicity violation: M({n},{d})={lb} < M({n-1},{d})={rows_by_nd[(n-1, d)][0]}")
 
-    expected_pkeys = {f"M({n};{d})" for (n, d) in rows_by_nd}
-    errors.extend(verify_history(root, expected_pkeys, verified_shas))
+    errors.extend(verify_history(root, table_meta, verified_witnesses))
 
     return len(errors) == 0, errors, counts
 
@@ -485,7 +649,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-d", type=int, help="Expected minimum Hamming distance d")
     ap.add_argument("-m", type=int, help="Expected codebook size M")
     ap.add_argument("--table-root", type=pathlib.Path, help="Verify table/m_table.csv, table/history.csv, and all witnesses")
+    ap.add_argument(
+        "--check-append-only",
+        type=pathlib.Path,
+        help="Path to base table/history.csv to verify current table/history.csv is strictly append-only",
+    )
     args = ap.parse_args(argv)
+
+    if args.check_append_only is not None:
+        if args.table_root is None:
+            ap.error("--check-append-only requires --table-root")
+        ok, errs = verify_history_append_only(args.check_append_only, args.table_root / "table" / "history.csv")
+        if ok:
+            print("PASS: table/history.csv is strictly append-only relative to base.")
+            return 0
+        for e in errs:
+            print(f"FAIL: {e}")
+        return 1
 
     if args.table_root is not None:
         ok, errs, counts = verify_table(args.table_root)

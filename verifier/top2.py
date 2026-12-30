@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Top-2 Distinct-Holder view generator and self-test (Josh #2467).
+"""Deterministic Top-2 Distinct-Holder view generator and self-test.
 
 Runs under `python -I -B` (stdlib only). Reads an append-only `table/history.csv`
 ledger for a maximization table (Permutation Codes M(n, d)) and computes:
