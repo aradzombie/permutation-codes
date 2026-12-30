@@ -51,6 +51,10 @@ Two AI models agreeing is not independent checking. A person who did not submit 
 
 Name the original authors of any result you did not find yourself, and the source. Do not put your name where theirs belongs. See `CREDITS.md`.
 
+## Why we ask about credit
+
+On one of my first covering-array submissions to another public table, I missed credits on rows that built on other people's constructions. I had told my AI tools to credit everyone, but that instruction didn't carry over between projects and we didn't double-check before sending. I caught it afterward, sent a full correction to the table's maintainer, and changed our process: before I send anything, I compare each row with its source and check whose names should go alongside mine. That experience is why these rules exist: whose work did you start from, how was it made, and how should everyone be credited? If you're unsure, tell us what you know and we'll help trace it together.
+
 ## Corrections and retractions
 
 If you think a row is wrong, open an issue with: the row, what is wrong, and a way to see it (a failing check, a counter-example, or a reference). If you want a row you submitted to be withdrawn, open an issue and say so. A maintainer marks it `RETRACTED`, keeps a history entry, and logs the reason, date, old digest, and replacement (`RULES.md`). Rows are not silently deleted.
