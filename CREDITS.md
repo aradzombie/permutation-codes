@@ -1,0 +1,56 @@
+# Credits
+
+Credit is kept in separate fields for every row. Do not merge them into one "author" cell.
+
+These use the same names as `table/m_table.csv` and `HOW.md` in `SUBMISSION_FORMAT.md`.
+
+| Role | CSV column | `HOW.md` header | Who or what it names |
+| --- | --- | --- | --- |
+| Original authors | `original_authors` | `Original-Authors` | The people who found or proved the mathematical result. |
+| Source | `lb_source`, `ub_source` (kept apart) | `Source-Reference`, `Prior-Work-Credit` | The paper, data set, page, or record the bound came from: title, year, locator, and exact theorem or table entry. |
+| Digitized by | `digitized_by` | `Digitized-By` | Who reconstructed or transcribed a checkable witness file (or `none`). |
+| Submitter | `submitter` (`import` for baseline imports) | `Submitter` | The person who put the row in this table. |
+| AI help | `ai_tools_used` | `AI-Tools-Used`, `AI-Disclosure` | Whether AI tools were used, and what each did. |
+| Reviewer | `reviewer` | (set by a maintainer, never by the submitter) | The independent person who checked it. |
+| Reuse terms | `notes` | `Reuse-Rights` | The license the data came under. |
+| Changes | `notes` | `Prior-Work-Credit` | What changed from the source, if anything. |
+
+## Rules
+
+1. Original authors are never replaced by the submitter. If a result is classical or previously published, its original authors stay named, even when we reconstruct or re-verify a witness from scratch.
+2. Every row separates `lb_source` and `ub_source`.
+3. Nobody marks their own work as checked. The reviewer must be a different person from the submitter, and `VERIFIED` is set only by a maintainer. Two AI models agreeing is not independent review (`AI_POLICY.md`).
+4. AI help is listed by tool and by task in `AI-Disclosure`. AI tools are not listed as authors of a mathematical result. For historical literature bounds, `ai_tools_used` is `unknown`; never guess a historical author's tools.
+5. A correction or retraction keeps the old credit and adds who corrected it.
+
+## Maintainer
+
+Josh Means, with AI help from Claude (Anthropic), GPT (OpenAI), and Gemini (Google).
+
+## Primary Literature Sources Cited in `table/m_table.csv`
+
+All 29 staged witness files in `submissions/2026-12-30-initial-seed/witnesses/` were generated from scratch from mathematical definitions or from-scratch C++ search (zero external codebook downloads). Every published bound cited in `table/m_table.csv` credits its primary authors:
+
+### Classical Sharply Transitive Groups and Singleton Bound
+- **original_authors:** I. F. Blake, G. Cohen, and M. Deza (1979); P. Frankl and M. Deza (1977); M. Deza and S. A. Vanstone (1978).
+- **lb_source:** I. F. Blake, G. Cohen, and M. Deza, "Coding with permutations", *Information and Control* 43(1):1-19 (1979) (`C_n`, `A_n`, `AGL(1, q)`, `PGL(2, q)`).
+- **ub_source:** M. Deza and S. A. Vanstone, "Bounds for permutation arrays", *J. Statist. Plann. Inference* 2(2):197-209 (1978), Singleton bound `M(n, d) <= n! / (d - 1)!` (also P. Frankl and M. Deza, *J. Combin. Theory Ser. A* 22:352-360, 1977).
+- **ai_tools_used:** `unknown` (historical mathematical theorems); explicit witness listings reconstructed from definitions in 2026 by Josh Means with Gemini and GPT.
+
+### Exact Classification of M(6, 5) = 18
+- **original_authors:** T. Klove (2000).
+- **lb_source / ub_source:** T. Klove, "Classification of permutation codes of length 6 and minimum distance 5", *Proc. Int. Symp. Information Theory and Its Applications (ISITA)*, pp. 465-468 (2000).
+- **ai_tools_used:** `unknown` (historical classification); explicit staged witness `PA_18_6_5.txt` constructed from scratch in 2026 by Josh Means with Gemini (`ai_tools_used: yes` on staged witness).
+
+### Published Lower Bounds for Open Gaps
+- **Smith and Montemanni (2012):** D. H. Smith and R. Montemanni, "A new table of permutation codes", *Designs, Codes and Cryptography* 63(2):241-253 (2012) - cited for `M(7, 4) >= 349`, `M(7, 5) >= 78`, `M(8, 5) >= 616`, `M(9, 6) >= 1512`.
+- **Janiszczak and Staszewski (2008):** I. Janiszczak and R. Staszewski, "An improved bound for permutation arrays of length 10", Preprint 4, Institute for Experimental Mathematics, University of Duisburg-Essen (2008) - cited for `M(10, 9) >= 49`.
+- **Janiszczak, Lempken, Ostergard, and Staszewski (2015):** I. Janiszczak, W. Lempken, P. R. J. Ostergard, and R. Staszewski, "Permutation codes invariant under isometries", *Designs, Codes and Cryptography* 75(3):497-507 (2015) - cited for `M(11, 9) >= 297`, `M(12, 11) >= 112`, `M(13, 11) >= 276`, `M(14, 13) >= 59`, `M(15, 13) >= 315`, `M(15, 14) >= 90`, `M(16, 14) >= 1376` (also compiled in Table 1 of Bereg, Levy, and Sudborough, arXiv:1511.04494 / *DCC* 86:1095-1111, 2018).
+- **Bereg, Morales, and Sudborough (2017):** S. Bereg, L. Morales, and I. H. Sudborough, "Extending permutation arrays: improving MOLS bounds", *Designs, Codes and Cryptography* 83(3):661-683 (2017) - cited for `M(10, 7) >= 1504` (compiled in Table 1 of Bereg, Levy, and Sudborough, arXiv:1511.04494 / *DCC* 86:1095-1111, 2018).
+
+### Tighter Published Upper Bounds for Open Gaps
+- **Lam, Thiel, and Swiercz (1989):** C. W. H. Lam, L. Thiel, and S. Swiercz, "The non-existence of finite projective planes of order 10", *Canadian Journal of Mathematics* 41(6):1117-1123 (1989) - excludes `M(10, 9) = 90`, yielding `M(10, 9) <= 89`.
+- **Bogaerts and Dukes (2014):** M. Bogaerts and P. Dukes, "Semidefinite programming for permutation codes", *Designs, Codes and Cryptography* 71:227-245 (2014) / arXiv:1212.1185 - cited for `M(7, 4) <= 535`.
+- **Montemanni, Barta, and Smith (2014):** R. Montemanni, J. Barta, and D. H. Smith, "Permutation codes: a new upper bound for M(7,5)", *Proc. 2014 Int. Conf. on Informatics and Advanced Computing (ICIAC)*, pp. 1-3 (2014) - cited for `M(7, 5) <= 122`.
+
+None of the cited authors have reviewed or endorsed this repository.

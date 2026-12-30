@@ -1,0 +1,516 @@
+#!/usr/bin/env python3
+"""Exact zero-dependency verifier for Permutation Codes M(n, d).
+
+Runs under `python -I -B` (isolated mode, Python 3.12+ standard library only,
+zero network access, passive data only).
+
+Checks:
+  1. Single witness file (--file <path> -n <n> -d <d> -m <M>):
+     7-bit ASCII, LF line endings only, no UTF-8 BOM, no local paths,
+     exact permutation validation, zero duplicates, exact pairwise Hamming distance >= d.
+  2. Full table (--table-root <dir>):
+     - table/m_table.csv schema (18 STANDARD columns + 4 staging columns), ASCII/LF hygiene,
+       non-empty distinct lb_source/ub_source, ai_tools_used enum, Singleton bound,
+       lb <= ub, optimality consistency, monotonicity across (n, d),
+       no self-review (reviewer != submitter) on VERIFIED rows,
+       exact SHA-256 and mathematical check of every VERIFIED and STAGED witness.
+     - table/history.csv schema, ASCII/LF hygiene, entry_id uniqueness, supersedes links,
+       exact SHA-256 checks for STAGED/VERIFIED history rows, and coverage of all
+       (n, d) parameter keys in table/m_table.csv.
+
+Exit codes:
+  0  PASS
+  1  FAIL
+  2  USAGE / IO error
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import math
+import pathlib
+import re
+import sys
+from operator import ne
+
+REQUIRED_TABLE_COLUMNS = (
+    "n",
+    "d",
+    "lb",
+    "ub",
+    "optimality",
+    "status",
+    "witness_file",
+    "sha256",
+    "lb_source",
+    "ub_source",
+    "original_authors",
+    "digitized_by",
+    "submitter",
+    "ai_tools_used",
+    "verifier_revision",
+    "reviewer",
+    "verified_utc",
+    "notes",
+    "staged_m",
+    "staged_witness",
+    "staged_sha256",
+    "staged_check",
+)
+
+REQUIRED_HISTORY_COLUMNS = (
+    "entry_id",
+    "parameter_key",
+    "value",
+    "record_state",
+    "supersedes_entry_id",
+    "status",
+    "witness_file",
+    "sha256",
+    "original_authors",
+    "digitized_by",
+    "submitter",
+    "ai_tools_used",
+    "verifier_revision",
+    "reviewer",
+    "event_utc",
+    "event_reason",
+)
+
+ALLOWED_STATUS = {"VERIFIED", "STAGED", "CITED", "OPEN", "RETRACTED"}
+ALLOWED_OPTIMALITY = {"PROVED_OPTIMAL", "OPEN"}
+ALLOWED_AI_VALUES = {"yes", "no", "unknown"}
+ALLOWED_RECORD_STATES = {"ACTIVE", "SUPERSEDED", "RETRACTED"}
+
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+LOCAL_PATH_PATTERNS = (
+    re.compile(r"(?i)[a-z]:\\users\\"),
+    re.compile(r"(?i)[a-z]:/users/"),
+    re.compile(r"(?i)/users/[a-z0-9._-]+/"),
+    re.compile(r"(?i)/home/[a-z0-9._-]+/"),
+)
+PLACEHOLDER_RE = re.compile(r"<[A-Z0-9_]+>")
+
+
+def check_file_hygiene(path: pathlib.Path) -> tuple[list[str], bytes]:
+    errors: list[str] = []
+    raw = path.read_bytes()
+    if raw.startswith(b"\xef\xbb\xbf"):
+        errors.append(f"{path.name}: contains UTF-8 BOM")
+    if b"\r" in raw:
+        errors.append(f"{path.name}: contains CR/CRLF line endings (use LF only)")
+    if any(b > 127 for b in raw):
+        errors.append(f"{path.name}: contains non-ASCII bytes")
+        text = raw.decode("utf-8", errors="replace")
+    else:
+        text = raw.decode("ascii")
+    for pat in LOCAL_PATH_PATTERNS:
+        if pat.search(text):
+            errors.append(f"{path.name}: contains local filesystem path")
+            break
+    return errors, raw
+
+
+def verify_codebook_file(
+    path: pathlib.Path,
+    expected_n: int | None = None,
+    expected_d: int | None = None,
+    expected_m: int | None = None,
+) -> tuple[bool, str, dict]:
+    if not path.is_file():
+        return False, f"MISSING_FILE {path}", {}
+
+    hygiene_errs, raw = check_file_hygiene(path)
+    if hygiene_errs:
+        return False, "; ".join(hygiene_errs), {}
+
+    text = raw.decode("ascii")
+    perms: list[tuple[int, tuple[int, ...]]] = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        parts = s.split()
+        try:
+            row = tuple(int(x) for x in parts)
+        except ValueError:
+            return False, f"NON_INTEGER_LINE_{lineno}", {}
+        perms.append((lineno, row))
+
+    if not perms:
+        return False, "EMPTY_CODEBOOK", {}
+
+    n = len(perms[0][1]) if expected_n is None else expected_n
+    if n < 1:
+        return False, "INVALID_N", {}
+    m = len(perms)
+    if expected_m is not None and m != expected_m:
+        return False, f"COUNT_MISMATCH got={m} expected={expected_m}", {}
+
+    target = set(range(n))
+    rows: list[tuple[int, ...]] = []
+    for lineno, row in perms:
+        if len(row) != n:
+            return False, f"ROW_LENGTH_MISMATCH line={lineno} got={len(row)} expected={n}", {}
+        if set(row) != target:
+            return False, f"NOT_A_PERMUTATION line={lineno}", {}
+        rows.append(row)
+
+    if len(set(rows)) != m:
+        return False, "DUPLICATE_PERMUTATION", {}
+
+    # Exact pairwise Hamming distance check using fast C-level map(ne, ...)
+    min_hd = n + 1
+    min_pair = None
+    _sum = sum
+    _map = map
+    _ne = ne
+    for i in range(m):
+        ri = rows[i]
+        for j in range(i + 1, m):
+            hd = _sum(_map(_ne, ri, rows[j]))
+            if hd < min_hd:
+                min_hd = hd
+                min_pair = (i, j)
+                if expected_d is not None and hd < expected_d:
+                    return (
+                        False,
+                        f"DISTANCE_VIOLATION pair=({i},{j}) hd={hd} < d={expected_d}",
+                        {"n": n, "m": m, "min_hd": hd, "pair": (i, j)},
+                    )
+
+    if m == 1:
+        min_hd = n
+
+    if expected_d is not None and min_hd < expected_d:
+        return (
+            False,
+            f"DISTANCE_TOO_SMALL min_hd={min_hd} < d={expected_d}",
+            {"n": n, "m": m, "min_hd": min_hd},
+        )
+
+    sha = hashlib.sha256(raw).hexdigest()
+    return True, "PASS", {"n": n, "m": m, "min_hd": min_hd, "min_pair": min_pair, "sha256": sha}
+
+
+def _check_safe_relpath(rel: str, required_prefix: str) -> str | None:
+    if "\\" in rel or rel.startswith("/") or ".." in pathlib.PurePosixPath(rel).parts:
+        return f"unsafe path '{rel}'"
+    if not rel.startswith(required_prefix):
+        return f"path '{rel}' must start with '{required_prefix}'"
+    return None
+
+
+def verify_history(root: pathlib.Path, expected_pkeys: set[str], verified_shas: dict[str, str]) -> list[str]:
+    errors: list[str] = []
+    hist_path = root / "table" / "history.csv"
+    if not hist_path.is_file():
+        return [f"Missing required ledger {hist_path}"]
+
+    hygiene_errs, _ = check_file_hygiene(hist_path)
+    errors.extend(hygiene_errs)
+    if hygiene_errs:
+        return errors
+
+    with hist_path.open("r", encoding="ascii", newline="") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames is None:
+            return ["table/history.csv: empty file or missing header"]
+        missing_cols = [c for c in REQUIRED_HISTORY_COLUMNS if c not in reader.fieldnames]
+        if missing_cols:
+            return [f"table/history.csv: missing required columns {missing_cols}"]
+        rows = list(reader)
+
+    seen_ids: set[str] = set()
+    active_pkeys: set[str] = set()
+    for idx, r in enumerate(rows, 2):
+        eid = r["entry_id"].strip()
+        if not eid:
+            errors.append(f"history.csv row {idx}: empty entry_id")
+            continue
+        if eid in seen_ids:
+            errors.append(f"history.csv row {idx}: duplicate entry_id '{eid}'")
+        seen_ids.add(eid)
+
+        pkey = r["parameter_key"].strip()
+        if not re.match(r"^M\(\d+;\d+\)$", pkey):
+            errors.append(f"history.csv row {idx}: invalid parameter_key '{pkey}' (expected M(n;d))")
+
+        try:
+            val = int(r["value"])
+            if val < 1:
+                errors.append(f"history.csv row {idx}: value must be >= 1")
+        except ValueError:
+            errors.append(f"history.csv row {idx}: bad integer value '{r['value']}'")
+
+        rstate = r["record_state"].strip()
+        if rstate not in ALLOWED_RECORD_STATES:
+            errors.append(f"history.csv row {idx}: invalid record_state '{rstate}'")
+        if rstate == "ACTIVE":
+            active_pkeys.add(pkey)
+
+        status = r["status"].strip()
+        if status not in ALLOWED_STATUS:
+            errors.append(f"history.csv row {idx}: invalid status '{status}'")
+
+        ai_used = r["ai_tools_used"].strip()
+        if ai_used not in ALLOWED_AI_VALUES:
+            errors.append(f"history.csv row {idx}: invalid ai_tools_used '{ai_used}'")
+
+        ev_utc = r["event_utc"].strip()
+        if ev_utc != "unknown" and not DATE_RE.match(ev_utc):
+            errors.append(f"history.csv row {idx}: event_utc '{ev_utc}' must be YYYY-MM-DD or 'unknown'")
+
+        orig = r["original_authors"].strip()
+        sub = r["submitter"].strip()
+        rev = r["reviewer"].strip()
+        if not orig or not sub:
+            errors.append(f"history.csv row {idx}: original_authors and submitter must be non-empty")
+
+        wf = r["witness_file"].strip()
+        sha = r["sha256"].strip()
+        if status == "VERIFIED":
+            if not wf or not SHA256_RE.match(sha):
+                errors.append(f"history.csv row {idx}: VERIFIED entry missing witness_file or valid sha256")
+            else:
+                path_err = _check_safe_relpath(wf, "table/witnesses/")
+                if path_err:
+                    errors.append(f"history.csv row {idx}: {path_err}")
+                elif wf in verified_shas and verified_shas[wf] != sha:
+                    errors.append(f"history.csv row {idx}: sha256 mismatch for {wf}")
+                elif wf not in verified_shas:
+                    fp = root / wf
+                    if not fp.is_file():
+                        errors.append(f"history.csv row {idx}: missing witness_file {wf}")
+                    elif hashlib.sha256(fp.read_bytes()).hexdigest() != sha:
+                        errors.append(f"history.csv row {idx}: sha256 mismatch on disk for {wf}")
+            if not rev or not r["verifier_revision"].strip():
+                errors.append(f"history.csv row {idx}: VERIFIED entry missing reviewer or verifier_revision")
+            elif rev.lower() == sub.lower():
+                errors.append(f"history.csv row {idx}: self-review forbidden (reviewer == submitter '{rev}')")
+        elif status == "STAGED":
+            if not wf or not SHA256_RE.match(sha):
+                errors.append(f"history.csv row {idx}: STAGED entry missing witness_file or valid sha256")
+            else:
+                path_err = _check_safe_relpath(wf, "submissions/")
+                if path_err:
+                    errors.append(f"history.csv row {idx}: {path_err}")
+                elif wf in verified_shas and verified_shas[wf] != sha:
+                    errors.append(f"history.csv row {idx}: sha256 mismatch for {wf}")
+                elif wf not in verified_shas:
+                    fp = root / wf
+                    if not fp.is_file():
+                        errors.append(f"history.csv row {idx}: missing staged witness_file {wf}")
+                    elif hashlib.sha256(fp.read_bytes()).hexdigest() != sha:
+                        errors.append(f"history.csv row {idx}: sha256 mismatch on disk for {wf}")
+            if rev or r["verifier_revision"].strip():
+                errors.append(f"history.csv row {idx}: STAGED entry must have empty reviewer and verifier_revision")
+
+    # Validate supersedes links after full scan
+    for idx, r in enumerate(rows, 2):
+        sup = r["supersedes_entry_id"].strip()
+        if sup and sup not in seen_ids:
+            errors.append(f"history.csv row {idx}: supersedes_entry_id '{sup}' does not exist")
+
+    missing_pkeys = sorted(expected_pkeys - active_pkeys)
+    if missing_pkeys:
+        errors.append(f"history.csv: missing ACTIVE entries for table parameter_keys {missing_pkeys}")
+
+    return errors
+
+
+def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
+    csv_path = root / "table" / "m_table.csv"
+    if not csv_path.is_file():
+        return False, [f"Missing {csv_path}"], {}
+
+    hygiene_errs, _ = check_file_hygiene(csv_path)
+    if hygiene_errs:
+        return False, hygiene_errs, {}
+
+    errors: list[str] = []
+    rows_by_nd: dict[tuple[int, int], tuple[int, int | None, str]] = {}
+    verified_shas: dict[str, str] = {}
+    counts = {"rows": 0, "VERIFIED": 0, "STAGED": 0, "CITED": 0, "OPEN": 0, "RETRACTED": 0, "witnesses_checked": 0}
+
+    with csv_path.open("r", encoding="ascii", newline="") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames is None:
+            return False, ["table/m_table.csv: empty file or missing header"], counts
+        missing_cols = [c for c in REQUIRED_TABLE_COLUMNS if c not in reader.fieldnames]
+        if missing_cols:
+            return False, [f"table/m_table.csv: missing required columns {missing_cols}"], counts
+
+        for idx, r in enumerate(reader, 2):
+            counts["rows"] += 1
+            for col, val in r.items():
+                if val and PLACEHOLDER_RE.search(val):
+                    errors.append(f"Row {idx} col {col}: unresolved placeholder '{val}'")
+
+            try:
+                n = int(r["n"])
+                d = int(r["d"])
+                lb = int(r["lb"])
+                ub = int(r["ub"]) if r["ub"].strip() else None
+            except ValueError as e:
+                errors.append(f"Row {idx}: bad integer ({e})")
+                continue
+
+            if not (1 <= d <= n):
+                errors.append(f"Row {idx}: invalid (n={n}, d={d})")
+            if lb < 1:
+                errors.append(f"Row {idx}: lb must be >= 1")
+            singleton = math.factorial(n) // math.factorial(d - 1)
+            if lb > singleton:
+                errors.append(f"Row {idx}: lb={lb} exceeds Singleton bound {singleton}")
+            if ub is not None:
+                if lb > ub:
+                    errors.append(f"Row {idx}: lb={lb} > ub={ub}")
+                if ub > singleton:
+                    errors.append(f"Row {idx}: ub={ub} exceeds Singleton bound {singleton}")
+            if (n, d) in rows_by_nd:
+                errors.append(f"Row {idx}: duplicate entry for (n={n}, d={d})")
+
+            opt = r["optimality"].strip()
+            if opt not in ALLOWED_OPTIMALITY:
+                errors.append(f"Row {idx}: invalid optimality '{opt}'")
+            elif opt == "PROVED_OPTIMAL" and (ub is None or lb != ub):
+                errors.append(f"Row {idx}: PROVED_OPTIMAL requires lb == ub (got lb={lb}, ub={ub})")
+
+            lb_src = r["lb_source"].strip()
+            ub_src = r["ub_source"].strip()
+            if not lb_src:
+                errors.append(f"Row {idx}: empty lb_source")
+            if not ub_src:
+                errors.append(f"Row {idx}: empty ub_source")
+
+            orig = r["original_authors"].strip()
+            dig = r["digitized_by"].strip()
+            sub = r["submitter"].strip()
+            if not orig or not dig or not sub:
+                errors.append(f"Row {idx}: original_authors, digitized_by, and submitter must be non-empty")
+
+            ai_used = r["ai_tools_used"].strip()
+            if ai_used not in ALLOWED_AI_VALUES:
+                errors.append(f"Row {idx}: invalid ai_tools_used '{ai_used}' (must be yes, no, or unknown)")
+
+            status = r["status"].strip()
+            if status not in ALLOWED_STATUS:
+                errors.append(f"Row {idx}: unknown status '{status}'")
+                continue
+            counts[status] += 1
+            rows_by_nd[(n, d)] = (lb, ub, status)
+
+            wf = r["witness_file"].strip()
+            sha = r["sha256"].strip()
+            vrev = r["verifier_revision"].strip()
+            rev = r["reviewer"].strip()
+            vutc = r["verified_utc"].strip()
+            sm_raw = r["staged_m"].strip()
+            swf = r["staged_witness"].strip()
+            ssha = r["staged_sha256"].strip()
+            schk = r["staged_check"].strip()
+
+            if status == "VERIFIED":
+                if not wf or not SHA256_RE.match(sha):
+                    errors.append(f"Row {idx}: VERIFIED row missing witness_file or valid 64-hex sha256")
+                else:
+                    path_err = _check_safe_relpath(wf, "table/witnesses/")
+                    if path_err:
+                        errors.append(f"Row {idx}: {path_err}")
+                    else:
+                        ok, msg, info = verify_codebook_file(root / wf, expected_n=n, expected_d=d, expected_m=lb)
+                        if not ok:
+                            errors.append(f"Row {idx} ({wf}): {msg}")
+                        elif info["sha256"] != sha:
+                            errors.append(f"Row {idx} ({wf}): sha256 mismatch got={info['sha256']} expected={sha}")
+                        else:
+                            verified_shas[wf] = sha
+                            counts["witnesses_checked"] += 1
+                if not vrev or not rev or not DATE_RE.match(vutc):
+                    errors.append(f"Row {idx}: VERIFIED row missing verifier_revision, reviewer, or YYYY-MM-DD verified_utc")
+                elif rev.lower() == sub.lower():
+                    errors.append(f"Row {idx}: self-review forbidden (reviewer == submitter '{rev}')")
+            elif status == "STAGED":
+                if any((wf, sha, vrev, rev, vutc)):
+                    errors.append(
+                        f"Row {idx}: STAGED row must leave witness_file, sha256, verifier_revision, reviewer, verified_utc empty"
+                    )
+                try:
+                    sm = int(sm_raw)
+                except ValueError:
+                    errors.append(f"Row {idx}: STAGED row has invalid staged_m '{sm_raw}'")
+                    sm = None
+                if sm is not None and not (1 <= sm <= lb):
+                    errors.append(f"Row {idx}: staged_m={sm} must satisfy 1 <= staged_m <= lb={lb}")
+                if not swf or not SHA256_RE.match(ssha) or not schk:
+                    errors.append(f"Row {idx}: STAGED row missing staged_witness, valid 64-hex staged_sha256, or staged_check")
+                else:
+                    path_err = _check_safe_relpath(swf, "submissions/")
+                    if path_err:
+                        errors.append(f"Row {idx}: {path_err}")
+                    elif sm is not None:
+                        ok, msg, info = verify_codebook_file(root / swf, expected_n=n, expected_d=d, expected_m=sm)
+                        if not ok:
+                            errors.append(f"Row {idx} ({swf}): {msg}")
+                        elif info["sha256"] != ssha:
+                            errors.append(f"Row {idx} ({swf}): staged_sha256 mismatch got={info['sha256']} expected={ssha}")
+                        else:
+                            verified_shas[swf] = ssha
+                            counts["witnesses_checked"] += 1
+            elif status in ("CITED", "OPEN"):
+                if any((wf, sha, vrev, rev, vutc, sm_raw, swf, ssha, schk)):
+                    errors.append(f"Row {idx}: {status} row must leave witness and staging fields empty")
+
+    # Monotonicity checks across present entries
+    for (n, d), (lb, _, _) in rows_by_nd.items():
+        if (n, d + 1) in rows_by_nd and lb < rows_by_nd[(n, d + 1)][0]:
+            errors.append(f"Monotonicity violation: M({n},{d})={lb} < M({n},{d+1})={rows_by_nd[(n, d+1)][0]}")
+        if (n - 1, d) in rows_by_nd and lb < rows_by_nd[(n - 1, d)][0]:
+            errors.append(f"Monotonicity violation: M({n},{d})={lb} < M({n-1},{d})={rows_by_nd[(n-1, d)][0]}")
+
+    expected_pkeys = {f"M({n};{d})" for (n, d) in rows_by_nd}
+    errors.extend(verify_history(root, expected_pkeys, verified_shas))
+
+    return len(errors) == 0, errors, counts
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Exact verifier for Permutation Codes M(n, d)")
+    ap.add_argument("--file", type=pathlib.Path, help="Verify a single permutation codebook file")
+    ap.add_argument("-n", type=int, help="Expected permutation length n")
+    ap.add_argument("-d", type=int, help="Expected minimum Hamming distance d")
+    ap.add_argument("-m", type=int, help="Expected codebook size M")
+    ap.add_argument("--table-root", type=pathlib.Path, help="Verify table/m_table.csv, table/history.csv, and all witnesses")
+    args = ap.parse_args(argv)
+
+    if args.table_root is not None:
+        ok, errs, counts = verify_table(args.table_root)
+        if ok:
+            print(
+                f"PASS table verification: {counts['rows']} rows "
+                f"(VERIFIED={counts['VERIFIED']}, STAGED={counts['STAGED']}, CITED={counts['CITED']}, OPEN={counts['OPEN']}), "
+                f"{counts['witnesses_checked']} witnesses checked cleanly."
+            )
+            return 0
+        for e in errs:
+            print(f"FAIL: {e}")
+        return 1
+
+    if args.file is not None:
+        ok, msg, info = verify_codebook_file(args.file, args.n, args.d, args.m)
+        if ok:
+            print(f"PASS {args.file.name}: M={info['m']} n={info['n']} min_hd={info['min_hd']} sha256={info['sha256'][:16]}...")
+            return 0
+        print(f"FAIL {args.file.name}: {msg}")
+        return 1
+
+    ap.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,38 @@
+# llms.txt - Official Machine-Readable Guide for Permutation Codes M(n, d)
+
+> Read this file before generating or submitting a candidate record.
+> All claims are untrusted until they pass the deterministic local and CI verifier.
+
+## 1. Mathematical Object and Scope
+- Table: Permutation Codes M(n, d) (https://github.com/aradzombie/permutation-codes)
+- Objective: Maximize M, the size of a subset C of S_n (permutations of 0..n-1) with pairwise Hamming distance >= d.
+- Out of scope: Non-Hamming metrics (e.g. Kendall-tau or Chebyshev distance) and non-permutation codes.
+
+## 2. Verification Tiers
+- `VERIFIED`: Explicit witness file in `table/witnesses/` with exact matching SHA-256 passing `verifier/verify.py` and independent human review (maintainer only; none yet in v0.1.0).
+- `STAGED`: Witness stored under `submissions/` passing `verifier/verify.py`, awaiting independent human review. `staged_m`, `staged_witness`, `staged_sha256` are populated; `witness_file` and `sha256` stay empty until promoted. Not `VERIFIED`.
+- `CITED`: Primary literature bound only (no witness file yet). Never label a `CITED` row as verified.
+- `OPEN`: Open bound challenge backed by a dated search and precise unknown.
+- `RETRACTED`: Previously listed entry later shown invalid or misattributed (kept in `table/history.csv`).
+
+## 3. Exact Local Verification Commands (Mandatory Before Opening a PR)
+Run with Python 3.12+ in isolated mode (`-I`), zero third-party packages:
+1. `python -I verifier/test_verifier.py`
+2. `python -I verifier/top2.py --self-test`
+3. `python -I verifier/verify.py --file <path-to-witness> -n <n> -d <d> -m <M>`
+4. `python -I verifier/verify.py --table-root .`
+5. `python -I verifier/top2.py --history table/history.csv`
+6. `python -I verifier/check_submission_meta.py --submissions-root submissions`
+
+## 4. Witness File Format
+- Filename: `PA_<M>_<n>_<d>.txt` (7-bit ASCII, LF line endings only, no BOM, no local paths).
+- Header lines start with `#` (parameters, original authors, submitter, `AI-Tools-Used`).
+- Body: exactly `M` non-comment lines; each line has `n` space-separated integers forming a permutation of `0..n-1`.
+
+## 5. AI Use and Disclosure Policy (See `AI_POLICY.md`)
+- AI-assisted constructions and searches are welcome.
+- Every submission MUST include `submissions/<YYYY-MM-DD>-<slug>/HOW.md` with all 14 required `Key: value` headers (`Submitter`, `Affiliation`, `Date-UTC`, `Table`, `Submission-Kind`, `Target-Parameters`, `Original-Authors`, `Digitized-By`, `Source-Reference`, `Prior-Work-Credit`, `Reuse-Rights`, `AI-Tools-Used`, `AI-Disclosure`, `Verifier-Command`).
+- Never include `Status`, `Reviewer`, `Verifier-Revision`, or `Verified-UTC` in `HOW.md`.
+- Credit all prior authors, papers, and starting objects built upon.
+- Do NOT submit executable code, scripts, notebooks, archives, binaries, or local filesystem paths inside `submissions/` or `table/`.
+- Do NOT modify `verifier/` or `.github/workflows/` in the same PR as `table/` or `submissions/`.

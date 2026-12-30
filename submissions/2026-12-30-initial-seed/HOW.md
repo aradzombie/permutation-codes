@@ -1,0 +1,33 @@
+Submitter: Josh Means
+Affiliation: Independent
+Date-UTC: 2026-12-30
+Table: permutation-codes
+Submission-Kind: tie-witness
+Target-Parameters: 29 initial permutation code witnesses for M(n, d) across n=4..16 (16 exact optima, 4 matching open-gap literature lower bounds, 9 from-scratch open-gap witnesses below published lower bounds)
+Original-Authors: Classical and published bounds credited per row in table/m_table.csv (Blake, Cohen, and Deza 1979; Klove 2000; Smith and Montemanni 2012; Janiszczak, Lempken, Ostergard, and Staszewski 2015; Bereg, Morales, and Sudborough 2017)
+Digitized-By: Josh Means with Gemini (Google) and GPT (OpenAI) - all 29 witnesses generated from scratch from algebraic definitions or C++ search without external codebook downloads
+Source-Reference: Primary literature bounds cited per row in table/m_table.csv and CREDITS.md (Blake-Cohen-Deza 1979; Deza-Vanstone 1978; Klove 2000; Smith-Montemanni 2012; Bogaerts-Dukes 2014; Montemanni-Barta-Smith 2014; Janiszczak-Lempken-Ostergard-Staszewski 2015; Bereg-Morales-Sudborough 2017; Bereg-Levy-Sudborough 2018)
+Prior-Work-Credit: None (all 29 witness files generated 100% from scratch from mathematical group definitions or from-scratch C++ search; literature values used strictly as comparison bounds)
+Reuse-Rights: Original-Work-CC-BY-4.0
+AI-Tools-Used: yes
+AI-Disclosure: Gemini (Google) and GPT (OpenAI) wrote the algebraic group enumerators, from-scratch C++ orbit/contraction/LNS search programs, and Python verifier scripts; Claude (Anthropic) ran an independent Python check on the initial 13 classical seeds. All 29 witness files were re-checked deterministically with verifier/verify.py and broken-copy negative controls. No independent human reviewer has reviewed these files yet, so every row remains STAGED (none VERIFIED).
+Verifier-Command: python -I -B verifier/verify.py --table-root .
+
+## Construction and Reproduction Notes
+
+This initial staged bundle supplies 29 clean, 7-bit ASCII, LF-terminated permutation codebook witnesses under `witnesses/PA_<M>_<n>_<d>.txt`:
+
+1. **15 classical sharply transitive group optima (Blake, Cohen, and Deza 1979):**
+   - Cyclic groups `C_4`, `C_5`; alternating groups `A_4`, `A_5`; affine groups `AGL(1, q)` for `q in {5, 7, 8, 9, 11}`; projective groups `PGL(2, q)` for `q in {5, 7, 8, 9, 11, 13}`.
+   - Generated directly from closed-form algebraic group definitions over finite fields `GF(q)`.
+2. **1 exact classical optimum reconstructed via from-scratch local search:**
+   - `PA_18_6_5.txt` (`M(6, 5) = 18`, matching Klove 2000) via LNS destroy-and-exact-repack clique search.
+3. **4 open-gap witnesses matching best published literature lower bounds:**
+   - `PA_78_7_5.txt` (`M(7, 5) >= 78`, matches Smith and Montemanni 2012) via conjugation-invariant `C_6` weighted orbit clique.
+   - `PA_616_8_5.txt` (`M(8, 5) >= 616`, matches Smith and Montemanni 2012) via `AGL(1, 8)` 11-orbit exact clique.
+   - `PA_1512_9_6.txt` (`M(9, 6) >= 1512`, matches Smith and Montemanni 2012) via `PGammaL(2, 8)` (3-orbit `PGL(2, 8)`).
+   - `PA_297_11_9.txt` (`M(11, 9) >= 297`, matches Janiszczak, Lempken, Ostergard, and Staszewski 2015) via 1-contraction of `PGL(2, 11)` + `T_11`-orbit exact clique.
+4. **9 open-gap from-scratch witnesses below published literature lower bounds (explicit downloadable witnesses recorded alongside the stronger `CITED` literature lower bounds in `table/m_table.csv` and `table/history.csv`):**
+   - `PA_344_7_4.txt`, `PA_1008_10_7.txt`, `PA_30_10_9.txt`, `PA_34_12_11.txt`, `PA_216_13_11.txt`, `PA_37_14_13.txt`, `PA_165_15_13.txt`, `PA_48_15_14.txt`, `PA_560_16_14.txt`.
+
+All 29 files remain `STAGED` pending independent human review before promotion to `table/witnesses/` and `status=VERIFIED`.

@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Comprehensive positive and broken-copy negative-control test suite.
+
+Runs under `python -I -B`. Verifies valid fixtures pass and all corruption,
+hygiene, staging, self-review, and metadata-violation classes fail cleanly.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import pathlib
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import check_submission_meta as csm
+import verify as pv
+
+TABLE_HEADER = ",".join(pv.REQUIRED_TABLE_COLUMNS) + "\n"
+HIST_HEADER = ",".join(pv.REQUIRED_HISTORY_COLUMNS) + "\n"
+
+GOOD_PA_4_4_4 = (
+    "# Permutation Code PA(4; n=4, d=4)\n"
+    "# Original-Authors: I. F. Blake, G. Cohen, and M. Deza (1979)\n"
+    "# Submitter: Test User\n"
+    "# AI-Tools-Used: no\n"
+    "0 1 2 3\n"
+    "1 2 3 0\n"
+    "2 3 0 1\n"
+    "3 0 1 2\n"
+)
+
+GOOD_HOW = (
+    "Submitter: Test User\n"
+    "Affiliation: Independent\n"
+    "Date-UTC: 2026-12-30\n"
+    "Table: permutation-codes\n"
+    "Submission-Kind: tie-witness\n"
+    "Target-Parameters: M(4,4) = 4\n"
+    "Original-Authors: Blake, Cohen, and Deza (1979)\n"
+    "Digitized-By: Test User\n"
+    "Source-Reference: Blake, Cohen, and Deza (1979)\n"
+    "Prior-Work-Credit: None (from scratch)\n"
+    "Reuse-Rights: Original-Work-CC-BY-4.0\n"
+    "AI-Tools-Used: no\n"
+    "AI-Disclosure: None\n"
+    "Verifier-Command: python -I -B verifier/verify.py --table-root .\n"
+    "\n"
+    "Cyclic group C_4 generated directly from modular addition mod 4.\n"
+)
+
+
+def _write_lf(path: pathlib.Path, text: str) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    raw = text.encode("ascii")
+    path.write_bytes(raw)
+    return hashlib.sha256(raw).hexdigest()
+
+
+def run_tests() -> None:
+    passed = 0
+    with tempfile.TemporaryDirectory() as td:
+        tmp = pathlib.Path(td)
+
+        # 1. Valid codebook passes
+        good = tmp / "PA_4_4_4.txt"
+        good_sha = _write_lf(good, GOOD_PA_4_4_4)
+        ok, msg, info = pv.verify_codebook_file(good, expected_n=4, expected_d=4, expected_m=4)
+        assert ok and info["min_hd"] == 4 and info["sha256"] == good_sha, f"Test 1 failed: {ok} {msg}"
+        passed += 1
+
+        # 2. Non-permutation row rejected
+        bad_perm = tmp / "bad_perm.txt"
+        _write_lf(bad_perm, "0 1 2 2\n1 2 3 0\n2 3 0 1\n3 0 1 2\n")
+        ok, msg, _ = pv.verify_codebook_file(bad_perm, expected_n=4, expected_d=4, expected_m=4)
+        assert not ok and "NOT_A_PERMUTATION" in msg, f"Test 2 failed: {ok} {msg}"
+        passed += 1
+
+        # 3. Wrong row length rejected
+        bad_len = tmp / "bad_len.txt"
+        _write_lf(bad_len, "0 1 2 3\n1 2 3\n")
+        ok, msg, _ = pv.verify_codebook_file(bad_len, expected_n=4, expected_d=3, expected_m=2)
+        assert not ok and "ROW_LENGTH_MISMATCH" in msg, f"Test 3 failed: {ok} {msg}"
+        passed += 1
+
+        # 4. Duplicate permutation rejected
+        bad_dup = tmp / "bad_dup.txt"
+        _write_lf(bad_dup, "0 1 2 3\n0 1 2 3\n2 3 0 1\n3 0 1 2\n")
+        ok, msg, _ = pv.verify_codebook_file(bad_dup, expected_n=4, expected_d=3, expected_m=4)
+        assert not ok and "DUPLICATE_PERMUTATION" in msg, f"Test 4 failed: {ok} {msg}"
+        passed += 1
+
+        # 5. Pairwise distance violation rejected
+        bad_dist = tmp / "bad_dist.txt"
+        _write_lf(bad_dist, "0 1 2 3\n0 1 3 2\n2 3 0 1\n3 0 1 2\n")
+        ok, msg, _ = pv.verify_codebook_file(bad_dist, expected_n=4, expected_d=4, expected_m=4)
+        assert not ok and "DISTANCE_VIOLATION" in msg, f"Test 5 failed: {ok} {msg}"
+        passed += 1
+
+        # 6. CRLF line endings rejected in codebook
+        bad_crlf = tmp / "bad_crlf.txt"
+        bad_crlf.write_bytes(GOOD_PA_4_4_4.replace("\n", "\r\n").encode("ascii"))
+        ok, msg, _ = pv.verify_codebook_file(bad_crlf, expected_n=4, expected_d=4, expected_m=4)
+        assert not ok and "CRLF" in msg, f"Test 6 failed: {ok} {msg}"
+        passed += 1
+
+        # 7. Valid STAGED table + history passes
+        t_staged = tmp / "t_staged"
+        rel_w = "submissions/2026-12-30-demo/witnesses/PA_4_4_4.txt"
+        sha = _write_lf(t_staged / rel_w, GOOD_PA_4_4_4)
+        _write_lf(t_staged / "submissions/2026-12-30-demo/HOW.md", GOOD_HOW)
+        _write_lf(
+            t_staged / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,unknown,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_staged / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,unknown,,,2026-12-30,Initial staged seed\n",
+        )
+        ok, errs, _ = pv.verify_table(t_staged)
+        assert ok, f"Test 7 failed: {errs}"
+        assert csm.check_submission_dir(t_staged / "submissions/2026-12-30-demo") == []
+        passed += 1
+
+        # 8. Tampered staged_sha256 rejected
+        t_tamper = tmp / "t_tamper"
+        _write_lf(t_tamper / rel_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_tamper / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,unknown,,,,demo,4,{rel_w},{'0'*64},verify.py\n",
+        )
+        _write_lf(
+            t_tamper / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,unknown,,,2026-12-30,Initial\n",
+        )
+        ok, errs, _ = pv.verify_table(t_tamper)
+        assert not ok and any("staged_sha256 mismatch" in e for e in errs), f"Test 8 failed: {errs}"
+        passed += 1
+
+        # 9. Self-review (reviewer == submitter) rejected on VERIFIED row
+        t_self = tmp / "t_self"
+        ver_w = "table/witnesses/PA_4_4_4.txt"
+        vsha = _write_lf(t_self / ver_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_self / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,VERIFIED,{ver_w},{vsha},Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Alice,Alice,unknown,v0.1.0,Alice,2026-12-30,self-reviewed,,,,\n",
+        )
+        _write_lf(
+            t_self / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,VERIFIED,{ver_w},{vsha},Blake-Cohen-Deza 1979,Alice,Alice,unknown,v0.1.0,Alice,2026-12-30,self-reviewed\n",
+        )
+        ok, errs, _ = pv.verify_table(t_self)
+        assert not ok and any("self-review forbidden" in e for e in errs), f"Test 9 failed: {errs}"
+        passed += 1
+
+        # 10. Bad STAGED witness path (outside submissions/) and staged_m > lb rejected
+        t_badstage = tmp / "t_badstage"
+        _write_lf(t_badstage / ver_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_badstage / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Alice,Alice,unknown,,,,bad,5,{ver_w},{vsha},verify.py\n",
+        )
+        _write_lf(
+            t_badstage / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{ver_w},{vsha},Blake-Cohen-Deza 1979,Alice,Alice,unknown,,,2026-12-30,bad\n",
+        )
+        ok, errs, _ = pv.verify_table(t_badstage)
+        assert not ok and any("staged_m=5" in e for e in errs) and any("must start with 'submissions/'" in e for e in errs), f"Test 10 failed: {errs}"
+        passed += 1
+
+        # 11. HOW.md negative control: local path rejected
+        bad_how_path = tmp / "HOW_local.md"
+        _write_lf(bad_how_path, GOOD_HOW + "Built at C:\\Users\\alice\\secret\\run.log\n")
+        errs = csm.check_how_md(bad_how_path)
+        assert any("local filesystem path" in e for e in errs), f"Test 11 failed: {errs}"
+        passed += 1
+
+        # 12. HOW.md negative control: missing AI disclosure when AI-Tools-Used: yes rejected
+        bad_how_ai = tmp / "HOW_ai.md"
+        _write_lf(bad_how_ai, GOOD_HOW.replace("AI-Tools-Used: no", "AI-Tools-Used: yes"))
+        errs = csm.check_how_md(bad_how_ai)
+        assert any("AI-Disclosure must describe" in e for e in errs), f"Test 12 failed: {errs}"
+        passed += 1
+
+        # 13. HOW.md negative control: forbidden self-verification header rejected
+        bad_how_self = tmp / "HOW_self.md"
+        _write_lf(bad_how_self, "Status: VERIFIED\n" + GOOD_HOW)
+        errs = csm.check_how_md(bad_how_self)
+        assert any("forbidden self-verification header" in e for e in errs), f"Test 13 failed: {errs}"
+        passed += 1
+
+        # 14. Submission folder negative control: executable .py file inside submissions/ rejected
+        bad_sub = tmp / "sub_with_py"
+        _write_lf(bad_sub / "HOW.md", GOOD_HOW)
+        _write_lf(bad_sub / "PA_4_4_4.txt", GOOD_PA_4_4_4)
+        _write_lf(bad_sub / "evil.py", "print('nope')\n")
+        errs = csm.check_submission_dir(bad_sub)
+        assert any("forbidden executable" in e for e in errs), f"Test 14 failed: {errs}"
+        passed += 1
+
+    print(f"ALL {passed}/{passed} VERIFIER AND METADATA SELF-TESTS PASSED (2 positive, {passed - 2} negative controls rejected).")
+
+
+if __name__ == "__main__":
+    run_tests()

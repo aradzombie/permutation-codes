@@ -1,0 +1,62 @@
+name: Verify Math Record Table
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Enforce code-vs-data PR separation (RULES.md / AI_POLICY.md)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          CHANGED="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          TOUCHES_VERIFIER=0
+          TOUCHES_DATA=0
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            if [[ "$path" == verifier/* || "$path" == .github/workflows/* ]]; then
+              TOUCHES_VERIFIER=1
+            fi
+            if [[ "$path" == table/* || "$path" == submissions/* ]]; then
+              TOUCHES_DATA=1
+            fi
+          done <<< "$CHANGED"
+          if [[ "$TOUCHES_VERIFIER" -eq 1 && "$TOUCHES_DATA" -eq 1 ]]; then
+            echo "FAIL: PR modifies verifier/CI code and table/submission data together. Review code changes separately from records."
+            exit 1
+          fi
+          echo "PASS: Code-vs-data PR separation holds."
+
+      - name: Run verifier positive and broken-copy negative-control self-tests
+        run: python -I -B verifier/test_verifier.py
+
+      - name: Run top-2 distinct-holder display self-test
+        run: python -I -B verifier/top2.py --self-test
+
+      - name: Verify full table CSV, history ledger, SHA-256 digests, and all STAGED/VERIFIED witnesses
+        run: python -I -B verifier/verify.py --table-root .
+
+      - name: Compute top-2 distinct-holder view over table/history.csv
+        run: python -I -B verifier/top2.py --history table/history.csv
+
+      - name: Check submission metadata, AI disclosure, and file hygiene
+        run: python -I -B verifier/check_submission_meta.py --submissions-root submissions
