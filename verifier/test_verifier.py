@@ -617,6 +617,39 @@ def run_tests() -> None:
         assert "HEAD~1" not in wf_txt, "Test 32c: verify.yml must not fall back to HEAD~1 on missing push before SHA"
         passed += 1
 
+        # 33. Sibling hardening: (a) case-insensitive duplicate header, (b) extra-spaces Submission-Kind
+        #     missing witness, and (c) loose file directly under submissions/
+        dup_hdr = tmp / "HOW_ci_dup.md"
+        _write_lf(dup_hdr, "SUBMITTER: Other Person\n" + GOOD_HOW)
+        errs_dup = csm.check_how_md(dup_hdr)
+        assert any("duplicate header" in e for e in errs_dup), f"Test 33a failed: {errs_dup}"
+
+        spaced_sub = tmp / "sub_spaced_kind"
+        _write_lf(
+            spaced_sub / "HOW.md",
+            GOOD_HOW.replace("Submission-Kind: tie-witness", "Submission-Kind:   new-witness"),
+        )
+        errs_sp = csm.check_submission_dir(spaced_sub)
+        assert any("contains no data file besides HOW.md" in e for e in errs_sp), f"Test 33b failed: {errs_sp}"
+
+        t_loose = tmp / "t_loose"
+        _write_lf(t_loose / rel_w, GOOD_PA_4_4_4)
+        _write_lf(t_loose / "submissions/2026-12-30-demo/HOW.md", GOOD_HOW)
+        _write_lf(t_loose / "submissions/PA_4_4_4.txt", GOOD_PA_4_4_4)
+        _write_lf(
+            t_loose / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,no,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_loose / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,no,,,2026-12-30,Initial\n",
+        )
+        ok_lo, errs_lo, _ = pv.verify_table(t_loose)
+        assert not ok_lo and any("loose files directly under submissions/ are forbidden" in e for e in errs_lo), f"Test 33c failed: {errs_lo}"
+        passed += 1
+
     print(f"ALL {passed}/{passed} VERIFIER, HISTORY, AND METADATA SELF-TESTS PASSED.")
 
 

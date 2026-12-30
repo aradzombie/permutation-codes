@@ -168,6 +168,7 @@ def check_how_md(path: Path) -> list[str]:
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
 
     headers: dict[str, str] = {}
+    seen_lower: set[str] = set()
     idx = 0
     while idx < len(lines):
         line = lines[idx]
@@ -183,8 +184,9 @@ def check_how_md(path: Path) -> list[str]:
         low = key.lower()
         if low in FORBIDDEN_KEYS:
             errors.append(f"{path.name}: forbidden self-verification header '{key}' (maintainers only)")
-        if key in headers:
+        if low in seen_lower:
             errors.append(f"{path.name}: duplicate header '{key}'")
+        seen_lower.add(low)
         headers[key] = val
         idx += 1
 
@@ -287,8 +289,16 @@ def check_submission_dir(sub_dir: Path) -> list[str]:
 
     if not data_files:
         if how_path.is_file():
-            txt = how_path.read_text(encoding="utf-8", errors="replace")
-            if "Submission-Kind: new-witness" in txt or "Submission-Kind: tie-witness" in txt:
+            parsed_kind = ""
+            for ln in how_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                if ln.strip() == "":
+                    break
+                if ":" in ln:
+                    k, v = ln.split(":", 1)
+                    if k.strip().lower() == "submission-kind":
+                        parsed_kind = v.strip()
+                        break
+            if parsed_kind in {"new-witness", "tie-witness"}:
                 errors.append(f"{sub_dir.name}: witness submission contains no data file besides HOW.md")
 
     return errors

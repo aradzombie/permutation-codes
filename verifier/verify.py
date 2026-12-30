@@ -747,6 +747,12 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
                 continue
             if fp.name == "README.md" and fp.parent == subs_root:
                 continue
+            if fp.parent == subs_root:
+                errors.append(
+                    f"Unindexed submission file '{rel}': loose files directly under submissions/ are forbidden "
+                    "(place files inside submissions/<YYYY-MM-DD>-<slug>/)"
+                )
+                continue
             if rel in verified_witnesses:
                 continue
             m_fn = PA_FILENAME_RE.match(fp.name)
