@@ -57,9 +57,11 @@ The exact rules for these labels are in `RULES.md` and `SUBMISSION_FORMAT.md`. I
 1. Read `CONTRIBUTING.md`.
 2. Make a witness file (`PA_<M>_<n>_<d>.txt`, 0-indexed permutations of `0..n-1`, 7-bit ASCII, LF endings) and a `HOW.md` in a new folder `submissions/<YYYY-MM-DD>-<slug>/`, in the format in `SUBMISSION_FORMAT.md`.
 3. Run all checkers yourself under `python -I`.
-4. Open a pull request using `.github/PULL_REQUEST_TEMPLATE.md`, or open an issue and attach the files.
+4. Open a pull request using `.github/PULL_REQUEST_TEMPLATE.md`.
 
-Note: `.github/ISSUE_TEMPLATE/` is intentionally omitted for v0.1; submissions use pull requests following `SUBMISSION_FORMAT.md` (matching `difference-sets`).
+Newcomers are always welcome: if you have a valid permutation code witness but are unsure how to format a pull request or `HOW.md`, send us your witness file together with a short note on how you built it and what starting objects or papers it builds on, and the maintainers will happily help format it and make sure every author and prior work gets proper credit.
+
+Note: `.github/ISSUE_TEMPLATE/` is intentionally omitted for v0.1; standard submissions use pull requests following `SUBMISSION_FORMAT.md` (matching `difference-sets`). Direct pushes to `main` are maintainer-only and checked post-push by CI; once published live, `main` uses branch protection (PR-only, no force push, required Verify check).
 
 ## Credits
 

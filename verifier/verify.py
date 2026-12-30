@@ -93,6 +93,7 @@ IMMUTABLE_HISTORY_FIELDS = (
     "submitter",
     "ai_tools_used",
     "event_utc",
+    "event_reason",
 )
 
 ALLOWED_STATE_TRANSITIONS = {
@@ -421,11 +422,43 @@ def verify_history(
                             f"history.csv row {idx}: STAGED history ai_tools_used='{ai_used}' != table ai_tools_used='{tm['ai_tools_used']}' for {pkey}"
                         )
 
-    # Validate supersedes links after full scan
+    # Validate supersedes links and state-transition referential integrity after full scan
+    rows_by_id: dict[str, dict[str, str]] = {r["entry_id"].strip(): r for r in rows if r["entry_id"].strip()}
+    referenced_by: dict[str, list[dict[str, str]]] = {}
     for idx, r in enumerate(rows, 2):
         sup = r["supersedes_entry_id"].strip()
-        if sup and sup not in seen_ids:
-            errors.append(f"history.csv row {idx}: supersedes_entry_id '{sup}' does not exist")
+        if sup:
+            if sup not in seen_ids:
+                errors.append(f"history.csv row {idx}: supersedes_entry_id '{sup}' does not exist")
+            else:
+                referenced_by.setdefault(sup, []).append(r)
+
+    for idx, r in enumerate(rows, 2):
+        eid = r["entry_id"].strip()
+        if not eid:
+            continue
+        rstate = r["record_state"].strip()
+        status = r["status"].strip()
+        sup = r["supersedes_entry_id"].strip()
+        if rstate == "SUPERSEDED" and eid not in referenced_by:
+            errors.append(
+                f"history.csv row {idx}: SUPERSEDED entry '{eid}' is not referenced by any superseding row's supersedes_entry_id"
+            )
+        if rstate == "RETRACTED" or status == "RETRACTED":
+            has_audit_ref = any(ref["event_reason"].strip() for ref in referenced_by.get(eid, []))
+            is_audit_event = (
+                bool(sup)
+                and sup in rows_by_id
+                and (
+                    rows_by_id[sup]["record_state"].strip() == "RETRACTED"
+                    or rows_by_id[sup]["status"].strip() == "RETRACTED"
+                )
+                and bool(r["event_reason"].strip())
+            )
+            if not has_audit_ref and not is_audit_event:
+                errors.append(
+                    f"history.csv row {idx}: RETRACTED entry '{eid}' must be referenced by an appended retraction or restoration row via supersedes_entry_id with a non-empty event_reason"
+                )
 
     expected_pkeys = set(table_meta.keys())
     missing_pkeys = sorted(expected_pkeys - active_pkeys)
@@ -456,6 +489,13 @@ def verify_history_append_only(old_hist_path: pathlib.Path, new_hist_path: pathl
     with new_hist_path.open("r", encoding="ascii", newline="") as f:
         new_rows = {r["entry_id"].strip(): r for r in csv.DictReader(f)}
 
+    added_by_sup: dict[str, list[dict[str, str]]] = {}
+    for eid, new_r in new_rows.items():
+        if eid not in old_rows:
+            sup = new_r.get("supersedes_entry_id", "").strip()
+            if sup:
+                added_by_sup.setdefault(sup, []).append(new_r)
+
     for eid, old_r in sorted(old_rows.items()):
         if eid not in new_rows:
             errors.append(f"append-only violation: entry_id '{eid}' was deleted from table/history.csv")
@@ -480,6 +520,16 @@ def verify_history_append_only(old_hist_path: pathlib.Path, new_hist_path: pathl
             errors.append(
                 f"append-only violation: entry_id '{eid}' illegal status change '{old_st}' -> '{new_st}'"
             )
+        if old_state == "ACTIVE" and new_state == "SUPERSEDED":
+            if eid not in added_by_sup:
+                errors.append(
+                    f"append-only violation: entry_id '{eid}' transitioned ACTIVE -> SUPERSEDED without a newly appended row referencing supersedes_entry_id='{eid}'"
+                )
+        if old_state in ("ACTIVE", "SUPERSEDED") and new_state == "RETRACTED":
+            if not any(ar.get("event_reason", "").strip() for ar in added_by_sup.get(eid, [])):
+                errors.append(
+                    f"append-only violation: entry_id '{eid}' transitioned {old_state} -> RETRACTED without a newly appended row referencing supersedes_entry_id='{eid}' with a non-empty event_reason"
+                )
 
     return len(errors) == 0, errors
 

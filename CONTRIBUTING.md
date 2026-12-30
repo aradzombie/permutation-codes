@@ -28,10 +28,9 @@ Fix anything they report before you submit. These are the same checks the automa
 
 ## 5. Submit
 
-Either:
+Open a pull request adding your folder under `submissions/<YYYY-MM-DD>-<slug>/` and fill in `.github/PULL_REQUEST_TEMPLATE.md`.
 
-- Open a pull request and fill in `.github/PULL_REQUEST_TEMPLATE.md`; or
-- Open an issue and attach the witness file and `HOW.md`.
+Not sure how to format a pull request or `HOW.md`? You are still very welcome to contribute - send your witness file along with a short note explaining how you constructed it and what starting objects or papers it builds on, and the maintainers will gladly help format it and ensure every author and prior work receives proper credit.
 
 A pull request that changes `verifier/` or `.github/workflows/` must not also change `table/` or `submissions/`. Keep code changes and data changes in separate pull requests.
 

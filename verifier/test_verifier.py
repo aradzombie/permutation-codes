@@ -374,6 +374,80 @@ def run_tests() -> None:
         assert meta_errs == [], f"Test 22 meta failed: {meta_errs}"
         passed += 1
 
+        # 23. Mutating event_reason in place fails --check-append-only
+        mut_reason_h = tmp / "hist_mut_reason.csv"
+        _write_lf(
+            mut_reason_h,
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-30,Rewritten reason\n",
+        )
+        ok, errs = pv.verify_history_append_only(base_h, mut_reason_h)
+        assert not ok and any("mutated immutable field 'event_reason'" in e for e in errs), f"Test 23 failed: {errs}"
+        passed += 1
+
+        # 24. ACTIVE -> SUPERSEDED with no referencing supersedes_entry_id fails both verify_table and append-only
+        t_orphan_sup = tmp / "t_orphan_sup"
+        _write_lf(t_orphan_sup / rel_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_orphan_sup / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,yes,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        orphan_sup_h = t_orphan_sup / "table/history.csv"
+        _write_lf(
+            orphan_sup_h,
+            HIST_HEADER
+            + f"E001,M(4;4),4,SUPERSEDED,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-30,Initial\n"
+            + f"E002,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-31,Unlinked replacement\n",
+        )
+        ok_t, errs_t, _ = pv.verify_table(t_orphan_sup)
+        assert not ok_t and any("SUPERSEDED entry 'E001' is not referenced" in e for e in errs_t), f"Test 24a failed: {errs_t}"
+        ok_a, errs_a = pv.verify_history_append_only(base_h, orphan_sup_h)
+        assert not ok_a and any("ACTIVE -> SUPERSEDED without a newly appended row" in e for e in errs_a), f"Test 24b failed: {errs_a}"
+        passed += 1
+
+        # 25. Silent ACTIVE -> RETRACTED lowering lb without newly appended audit/restoration row fails both checks;
+        #     appending an explicit audit row referencing E001 with non-empty event_reason passes both checks.
+        t_silent_ret = tmp / "t_silent_ret"
+        _write_lf(t_silent_ret / rel_w, GOOD_PA_4_4_4)
+        base_ret_h = tmp / "hist_ret_base.csv"
+        _write_lf(
+            base_ret_h,
+            HIST_HEADER
+            + "E001,M(4;3),10,ACTIVE,,CITED,,,Orig Auth,none,import,unknown,,,unknown,Imported lit LB 10\n"
+            + f"E002,M(4;3),4,ACTIVE,,STAGED,{rel_w},{sha},Test User,Test User,Test User,yes,,,2026-12-30,Staged 4\n",
+        )
+        _write_lf(
+            t_silent_ret / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,3,4,12,OPEN,STAGED,,,Staged 4,Singleton 12,Test User,Test User,Test User,yes,,,,lowered lb,4,{rel_w},{sha},verify.py\n",
+        )
+        silent_ret_h = t_silent_ret / "table/history.csv"
+        _write_lf(
+            silent_ret_h,
+            HIST_HEADER
+            + "E001,M(4;3),10,RETRACTED,,RETRACTED,,,Orig Auth,none,import,unknown,,,unknown,Imported lit LB 10\n"
+            + f"E002,M(4;3),4,ACTIVE,,STAGED,{rel_w},{sha},Test User,Test User,Test User,yes,,,2026-12-30,Staged 4\n",
+        )
+        ok_t, errs_t, _ = pv.verify_table(t_silent_ret)
+        assert not ok_t and any("RETRACTED entry 'E001' must be referenced" in e for e in errs_t), f"Test 25a failed: {errs_t}"
+        ok_a, errs_a = pv.verify_history_append_only(base_ret_h, silent_ret_h)
+        assert not ok_a and any("ACTIVE -> RETRACTED without a newly appended row" in e for e in errs_a), f"Test 25b failed: {errs_a}"
+
+        # Now append explicit retraction-audit row E003 referencing E001 -> BOTH checks pass!
+        _write_lf(
+            silent_ret_h,
+            HIST_HEADER
+            + "E001,M(4;3),10,RETRACTED,,RETRACTED,,,Orig Auth,none,import,unknown,,,unknown,Imported lit LB 10\n"
+            + f"E002,M(4;3),4,ACTIVE,,STAGED,{rel_w},{sha},Test User,Test User,Test User,yes,,,2026-12-30,Staged 4\n"
+            + "E003,M(4;3),10,RETRACTED,E001,RETRACTED,,,Orig Auth,none,Maintainer,no,,,2026-12-31,Retracted E001 after erratum confirmed in source paper\n",
+        )
+        ok_t2, errs_t2, _ = pv.verify_table(t_silent_ret)
+        assert ok_t2, f"Test 25c (valid audited retraction) verify_table failed: {errs_t2}"
+        ok_a2, errs_a2 = pv.verify_history_append_only(base_ret_h, silent_ret_h)
+        assert ok_a2, f"Test 25d (valid audited retraction) append-only failed: {errs_a2}"
+        passed += 1
+
     print(f"ALL {passed}/{passed} VERIFIER, HISTORY, AND METADATA SELF-TESTS PASSED.")
 
 
