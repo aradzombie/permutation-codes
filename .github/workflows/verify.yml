@@ -58,18 +58,27 @@ jobs:
       - name: Compute top-2 distinct-holder view over table/history.csv
         run: python -I -B verifier/top2.py --history table/history.csv
 
-      - name: Enforce append-only table/history.csv on pull requests
-        if: github.event_name == 'pull_request'
+      - name: Enforce append-only table/history.csv on pull requests and pushes
         shell: bash
         run: |
-          BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          if git cat-file -e "$BASE_SHA:table/history.csv" 2>/dev/null; then
+          BASE_SHA=""
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          elif [[ "${{ github.event_name }}" == "push" ]]; then
+            BEFORE="${{ github.event.before }}"
+            if [[ -n "$BEFORE" && "$BEFORE" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              BASE_SHA="$BEFORE"
+            elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+              BASE_SHA="$(git rev-parse HEAD~1)"
+            fi
+          fi
+          if [[ -n "$BASE_SHA" ]] && git cat-file -e "$BASE_SHA:table/history.csv" 2>/dev/null; then
             TMP_OLD="$(mktemp)"
             git show "$BASE_SHA:table/history.csv" > "$TMP_OLD"
             python -I -B verifier/verify.py --check-append-only "$TMP_OLD" --table-root .
             rm -f "$TMP_OLD"
           else
-            echo "PASS: table/history.csv is new in this PR."
+            echo "PASS: table/history.csv has no prior base commit to compare against (initial commit)."
           fi
 
       - name: Check submission metadata, AI disclosure, and file hygiene

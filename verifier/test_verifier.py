@@ -292,6 +292,41 @@ def run_tests() -> None:
         assert not ok and any("mutated immutable field 'value'" in e for e in errs), f"Test 18c (mutated value) failed: {errs}"
         passed += 1
 
+        # 19. ai_tools_used mismatch between m_table.csv and ACTIVE STAGED history row rejected
+        t_ai_mismatch = tmp / "t_ai_mismatch"
+        _write_lf(t_ai_mismatch / rel_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_ai_mismatch / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,no,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_ai_mismatch / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-30,Initial\n",
+        )
+        ok, errs, _ = pv.verify_table(t_ai_mismatch)
+        assert not ok and any("ai_tools_used='yes' != table ai_tools_used='no'" in e for e in errs), f"Test 19 failed: {errs}"
+        passed += 1
+
+        # 20. RETRACTED history row with empty event_reason rejected
+        t_retract_noreason = tmp / "t_retract_noreason"
+        _write_lf(t_retract_noreason / rel_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_retract_noreason / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,yes,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_retract_noreason / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,yes,,,2026-12-30,Initial\n"
+            + "E002,M(4;4),5,RETRACTED,E001,RETRACTED,,,Bad Author,none,Bad User,yes,,,2026-12-31,\n",
+        )
+        ok, errs, _ = pv.verify_table(t_retract_noreason)
+        assert not ok and any("RETRACTED entry must have a non-empty event_reason" in e for e in errs), f"Test 20 failed: {errs}"
+        passed += 1
+
     print(f"ALL {passed}/{passed} VERIFIER, HISTORY, AND METADATA SELF-TESTS PASSED.")
 
 

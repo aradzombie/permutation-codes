@@ -303,6 +303,9 @@ def verify_history(
         if ai_used not in ALLOWED_AI_VALUES:
             errors.append(f"history.csv row {idx}: invalid ai_tools_used '{ai_used}'")
 
+        if (rstate == "RETRACTED" or status == "RETRACTED") and not r["event_reason"].strip():
+            errors.append(f"history.csv row {idx}: RETRACTED entry must have a non-empty event_reason")
+
         ev_utc = r["event_utc"].strip()
         if ev_utc != "unknown" and not DATE_RE.match(ev_utc):
             errors.append(f"history.csv row {idx}: event_utc '{ev_utc}' must be YYYY-MM-DD or 'unknown'")
@@ -362,6 +365,10 @@ def verify_history(
                     errors.append(
                         f"history.csv row {idx}: ACTIVE VERIFIED witness_file '{wf}' != table witness_file '{tm['witness_file']}'"
                     )
+                if ai_used != tm["ai_tools_used"]:
+                    errors.append(
+                        f"history.csv row {idx}: ACTIVE VERIFIED ai_tools_used='{ai_used}' != table ai_tools_used='{tm['ai_tools_used']}' for {pkey}"
+                    )
         elif status == "STAGED":
             if not wf or not SHA256_RE.match(sha):
                 errors.append(f"history.csv row {idx}: STAGED entry missing witness_file or valid sha256")
@@ -407,6 +414,10 @@ def verify_history(
                     if wf != tm["staged_witness"] or sha != tm["staged_sha256"]:
                         errors.append(
                             f"history.csv row {idx}: STAGED history witness/sha256 does not match table staged_witness for {pkey}"
+                        )
+                    if ai_used != tm["ai_tools_used"]:
+                        errors.append(
+                            f"history.csv row {idx}: STAGED history ai_tools_used='{ai_used}' != table ai_tools_used='{tm['ai_tools_used']}' for {pkey}"
                         )
 
     # Validate supersedes links after full scan
@@ -623,6 +634,7 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
                 "lb": lb,
                 "ub": ub,
                 "status": status,
+                "ai_tools_used": ai_used,
                 "witness_file": wf,
                 "sha256": sha,
                 "staged_m": sm_int,

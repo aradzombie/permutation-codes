@@ -59,6 +59,8 @@ The exact rules for these labels are in `RULES.md` and `SUBMISSION_FORMAT.md`. I
 3. Run all checkers yourself under `python -I`.
 4. Open a pull request using `.github/PULL_REQUEST_TEMPLATE.md`, or open an issue and attach the files.
 
+Note: `.github/ISSUE_TEMPLATE/` is intentionally omitted for v0.1; submissions use pull requests following `SUBMISSION_FORMAT.md` (matching `difference-sets`).
+
 ## Credits
 
 Every row separates `original_authors`, `lb_source`, `ub_source`, `digitized_by`, `submitter`, `ai_tools_used`, and `reviewer`. Classical algebraic bounds and literature bounds credit their original authors (Bruck and Ryser 1949; Frankl and Deza 1977; Deza and Vanstone 1978; Blake, Cohen, and Deza 1979; Lam, Thiel, and Swiercz 1989; Klove 2000; Janiszczak and Staszewski 2008; Bogaerts 2010; Smith and Montemanni 2012; Bogaerts and Dukes 2014; Montemanni, Barta, and Smith 2014; Janiszczak, Lempken, Ostergard, and Staszewski 2015; Bereg, Morales, and Sudborough 2017; Bereg, Levy, and Sudborough 2018). See `CREDITS.md`.
