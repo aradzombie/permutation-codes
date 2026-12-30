@@ -564,6 +564,59 @@ def run_tests() -> None:
             assert errs_sc, f"Test 29 failed to reject {field}: {bad_val} on from-scratch submission"
         passed += 1
 
+        # 30. Unified SHARED_PLACEHOLDERS across Affiliation/Target-Parameters/Digitized-By/Original-Authors
+        #     and "Original construction based on Smith and Montemanni 2012" prior-work bypass closed
+        for field, old_line, bad_val in [
+            ("Affiliation", "Affiliation: Independent", "TBD"),
+            ("Target-Parameters", "Target-Parameters: M(4,4) = 4", "TBA"),
+            ("Original-Authors", "Original-Authors: Blake, Cohen, and Deza (1979)", "TBA"),
+            ("Original-Authors", "Original-Authors: Blake, Cohen, and Deza (1979)", "tbc"),
+            ("Original-Authors", "Original-Authors: Blake, Cohen, and Deza (1979)", "to be determined"),
+            ("Original-Authors", "Original-Authors: Blake, Cohen, and Deza (1979)", "Anonymous"),
+            ("Digitized-By", "Digitized-By: Test User", "xxx"),
+            ("Submitter", "Submitter: Test User", "insert name"),
+        ]:
+            fp_u = tmp / f"HOW_shared_{field}_{bad_val.replace(' ', '_')}.md"
+            _write_lf(fp_u, GOOD_HOW.replace(old_line, f"{field}: {bad_val}"))
+            assert csm.check_how_md(fp_u), f"Test 30 failed to reject {field}: {bad_val}"
+
+        bypass_how = tmp / "HOW_orig_based_on.md"
+        _write_lf(
+            bypass_how,
+            GOOD_HOW.replace("Original-Authors: Blake, Cohen, and Deza (1979)", "Original-Authors: none")
+            .replace("Source-Reference: Blake, Cohen, and Deza (1979)", "Source-Reference: Original construction based on Smith and Montemanni 2012")
+            .replace("Prior-Work-Credit: None (from scratch)", "Prior-Work-Credit: None"),
+        )
+        errs_bp = csm.check_how_md(bypass_how)
+        assert any("names a prior paper or starting entry" in e for e in errs_bp), f"Test 30 bypass failed: {errs_bp}"
+        passed += 1
+
+        # 31. Superseding a non-retracted SUPERSEDED entry with a lower value (c11) rejected
+        t_lower_sup = tmp / "t_lower_sup"
+        _write_lf(t_lower_sup / rel_w, GOOD_PA_4_4_4)
+        _write_lf(
+            t_lower_sup / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,3,4,12,OPEN,STAGED,,,Staged 4,Singleton 12,Test User,Test User,Test User,yes,,,,lowered,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_lower_sup / "table/history.csv",
+            HIST_HEADER
+            + "E001,M(4;3),10,SUPERSEDED,,CITED,,,Orig Auth,none,import,unknown,,,unknown,Imported lit LB 10\n"
+            + f"E002,M(4;3),4,ACTIVE,E001,STAGED,{rel_w},{sha},Test User,Test User,Test User,yes,,,2026-12-31,Replaced 10 with 4 without retracting\n",
+        )
+        ok_ls, errs_ls, _ = pv.verify_table(t_lower_sup)
+        assert not ok_ls and any("lowers value (4 < 10) of non-retracted entry 'E001'" in e for e in errs_ls), f"Test 31 failed: {errs_ls}"
+        passed += 1
+
+        # 32. CI workflow verify.yml fails closed on missing push before SHA (no HEAD~1 fallback)
+        wf_path = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows" / "verify.yml"
+        wf_txt = wf_path.read_text(encoding="ascii")
+        assert "github.event.before" in wf_txt, "Test 32a: verify.yml missing github.event.before check"
+        assert "failing closed" in wf_txt, "Test 32b: verify.yml missing fail-closed behavior"
+        assert "HEAD~1" not in wf_txt, "Test 32c: verify.yml must not fall back to HEAD~1 on missing push before SHA"
+        passed += 1
+
     print(f"ALL {passed}/{passed} VERIFIER, HISTORY, AND METADATA SELF-TESTS PASSED.")
 
 

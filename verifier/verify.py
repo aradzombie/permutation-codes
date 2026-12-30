@@ -444,6 +444,26 @@ def verify_history(
             errors.append(
                 f"history.csv row {idx}: SUPERSEDED entry '{eid}' is not referenced by any superseding row's supersedes_entry_id"
             )
+        if sup and sup in rows_by_id and rstate != "RETRACTED" and status != "RETRACTED":
+            old_row = rows_by_id[sup]
+            old_rstate = old_row["record_state"].strip()
+            old_status = old_row["status"].strip()
+            if old_row["parameter_key"].strip() == r["parameter_key"].strip():
+                try:
+                    new_v = int(r["value"])
+                    old_v = int(old_row["value"])
+                except ValueError:
+                    new_v = old_v = None
+                if new_v is not None and old_v is not None:
+                    if old_rstate != "RETRACTED" and old_status != "RETRACTED" and new_v < old_v:
+                        errors.append(
+                            f"history.csv row {idx}: superseding entry '{eid}' lowers value ({new_v} < {old_v}) "
+                            f"of non-retracted entry '{sup}'; lowering a bound requires retracting '{sup}' first with an explicit retraction reason"
+                        )
+                    elif (old_rstate == "RETRACTED" or old_status == "RETRACTED") and new_v < old_v and not r["event_reason"].strip():
+                        errors.append(
+                            f"history.csv row {idx}: entry '{eid}' lowering value after retraction of '{sup}' requires a non-empty event_reason"
+                        )
         if rstate == "RETRACTED" or status == "RETRACTED":
             has_audit_ref = any(ref["event_reason"].strip() for ref in referenced_by.get(eid, []))
             is_audit_event = (

@@ -30,9 +30,9 @@ Fix anything they report before you submit. These are the same checks the automa
 
 Open a pull request adding your folder under `submissions/<YYYY-MM-DD>-<slug>/` and fill in `.github/PULL_REQUEST_TEMPLATE.md`.
 
-Not sure how to format a pull request or `HOW.md`? You are still very welcome to contribute - send your witness file along with a short note explaining how you constructed it and what starting objects or papers it builds on, and the maintainers will gladly help format it and ensure every author and prior work receives proper credit.
+Not sure how to format a pull request or `HOW.md`? You are still very welcome to contribute - open a GitHub pull request or GitHub issue with your witness file along with a short note explaining how you constructed it and what starting objects or papers it builds on, and the maintainers will gladly help format it and ensure every author and prior work receives proper credit.
 
-A pull request that changes `verifier/` or `.github/workflows/` must not also change `table/` or `submissions/`. Keep code changes and data changes in separate pull requests.
+All changes to `main` are PR-only (branch protection is enabled at launch requiring pull requests, blocking force pushes, requiring the `Verify Math Record Table` status check, and enforcing these rules including administrators). A pull request that changes `verifier/` or `.github/workflows/` must not also change `table/` or `submissions/`. Keep code changes and data changes in separate pull requests.
 
 ## What happens next
 

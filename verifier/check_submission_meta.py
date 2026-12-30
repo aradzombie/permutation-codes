@@ -90,6 +90,8 @@ LOCAL_PATH_PATTERNS = (
 
 NO_PLACEHOLDER_KEYS = (
     "Submitter",
+    "Affiliation",
+    "Target-Parameters",
     "Original-Authors",
     "Digitized-By",
     "Source-Reference",
@@ -98,9 +100,44 @@ NO_PLACEHOLDER_KEYS = (
     "AI-Disclosure",
     "Verifier-Command",
 )
-PLACEHOLDER_EXACT = {"tbd", "todo", "n/a", "na", "???", "?", "-", "--", "placeholder", "fill in", "fixme"}
-PLACEHOLDER_TOKEN_RE = re.compile(r"(?i)(?:^|\b)(?:tbd|todo|placeholder|fixme)(?:\b|$)|<[^>]+>|\?\?\?")
-MISSING_AUTHOR_VALUES = {"", "none", "unknown", "n/a", "na", "-", "--"}
+NONE_ALLOWED_KEYS = frozenset({"Digitized-By", "Prior-Work-Credit", "AI-Disclosure"})
+
+# Shared placeholder set (case-insensitive, trimmed) for cross-repo parity.
+SHARED_PLACEHOLDERS = frozenset({
+    "",
+    "tbd",
+    "tba",
+    "tbc",
+    "to be determined",
+    "to be announced",
+    "todo",
+    "fixme",
+    "placeholder",
+    "anonymous",
+    "anon",
+    "unknown",
+    "none",
+    "n/a",
+    "na",
+    "xxx",
+    "-",
+    "--",
+    "---",
+    "?",
+    "??",
+    "???",
+    "fill in",
+    "insert name",
+    "your name",
+    "example",
+})
+
+PLACEHOLDER_TOKEN_RE = re.compile(
+    r"(?i)(?:^|\b)(?:tbd|tba|tbc|todo|placeholder|fixme|to be determined|to be announced|insert name|your name)(?:\b|$)|<[^>]+>|\?\?\?"
+)
+PRIOR_WORK_CUE_RE = re.compile(
+    r"(?i)\b(?:based on|adapted from|derived from|modified from|extends|extending|from|table|paper|doi|arxiv|http|https)\b|(?:19|20)\d{2}"
+)
 
 
 def check_text_hygiene(path: Path) -> list[str]:
@@ -159,14 +196,15 @@ def check_how_md(path: Path) -> list[str]:
         pval = headers.get(pkey, "").strip()
         if not pval:
             continue
-        if pval.lower() in PLACEHOLDER_EXACT or PLACEHOLDER_TOKEN_RE.search(pval):
+        disallowed = SHARED_PLACEHOLDERS - {"none"} if pkey in NONE_ALLOWED_KEYS else SHARED_PLACEHOLDERS
+        if pval.lower() in disallowed or PLACEHOLDER_TOKEN_RE.search(pval):
             errors.append(
                 f"{path.name}: header '{pkey}' contains placeholder text ('{pval}'); "
                 "please replace it with factual details (see CREDITS.md for examples)"
             )
 
     sub_val = headers.get("Submitter", "").strip()
-    if sub_val.lower() in MISSING_AUTHOR_VALUES:
+    if sub_val.lower() in SHARED_PLACEHOLDERS:
         errors.append(
             f"{path.name}: Submitter cannot be '{sub_val}'; please provide a public name or handle"
         )
@@ -175,10 +213,10 @@ def check_how_md(path: Path) -> list[str]:
     src_val = headers.get("Source-Reference", "").strip()
     prior_val = headers.get("Prior-Work-Credit", "").strip()
     builds_on_prior = (
-        (bool(src_val) and not src_val.lower().startswith("original construction"))
+        (bool(src_val) and (src_val.lower() != "original construction" or bool(PRIOR_WORK_CUE_RE.search(src_val))))
         or (bool(prior_val) and not prior_val.lower().startswith("none"))
     )
-    if orig_val.lower() in MISSING_AUTHOR_VALUES:
+    if orig_val.lower() in SHARED_PLACEHOLDERS:
         if builds_on_prior:
             errors.append(
                 f"{path.name}: Original-Authors cannot be '{orig_val}' when Source-Reference or "

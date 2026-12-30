@@ -66,10 +66,17 @@ jobs:
             BASE_SHA="${{ github.event.pull_request.base.sha }}"
           elif [[ "${{ github.event_name }}" == "push" ]]; then
             BEFORE="${{ github.event.before }}"
-            if [[ -n "$BEFORE" && "$BEFORE" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            if [[ "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+              echo "PASS: initial branch push (all-zero before SHA); skipping base append-only comparison."
+              exit 0
+            elif [[ -z "$BEFORE" ]]; then
+              echo "FAIL: push event missing github.event.before SHA; failing closed."
+              exit 1
+            elif ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              echo "FAIL: push before SHA '$BEFORE' is missing from git history (possible force push or rewritten history); failing closed."
+              exit 1
+            else
               BASE_SHA="$BEFORE"
-            elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-              BASE_SHA="$(git rev-parse HEAD~1)"
             fi
           fi
           if [[ -n "$BASE_SHA" ]] && git cat-file -e "$BASE_SHA:table/history.csv" 2>/dev/null; then
@@ -78,7 +85,7 @@ jobs:
             python -I -B verifier/verify.py --check-append-only "$TMP_OLD" --table-root .
             rm -f "$TMP_OLD"
           else
-            echo "PASS: table/history.csv has no prior base commit to compare against (initial commit)."
+            echo "PASS: table/history.csv is new in this PR/push (not present in base commit)."
           fi
 
       - name: Check submission metadata, AI disclosure, and file hygiene

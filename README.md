@@ -59,9 +59,9 @@ The exact rules for these labels are in `RULES.md` and `SUBMISSION_FORMAT.md`. I
 3. Run all checkers yourself under `python -I`.
 4. Open a pull request using `.github/PULL_REQUEST_TEMPLATE.md`.
 
-Newcomers are always welcome: if you have a valid permutation code witness but are unsure how to format a pull request or `HOW.md`, send us your witness file together with a short note on how you built it and what starting objects or papers it builds on, and the maintainers will happily help format it and make sure every author and prior work gets proper credit.
+Newcomers are always welcome: if you have a valid permutation code witness but are unsure how to format a pull request or `HOW.md`, open a GitHub pull request or GitHub issue with your witness file and a short note on how you built it and what starting objects or papers it builds on, and the maintainers will happily help format it and make sure every author and prior work gets proper credit.
 
-Note: `.github/ISSUE_TEMPLATE/` is intentionally omitted for v0.1; standard submissions use pull requests following `SUBMISSION_FORMAT.md` (matching `difference-sets`). Direct pushes to `main` are maintainer-only and checked post-push by CI; once published live, `main` uses branch protection (PR-only, no force push, required Verify check).
+Note: `.github/ISSUE_TEMPLATE/` is intentionally omitted for v0.1; standard submissions use pull requests following `SUBMISSION_FORMAT.md` (matching `difference-sets`). All changes to `main` are **PR-only** (no direct pushes, no force pushes). At initial public launch, GitHub branch protection is enabled on `main` requiring pull requests, blocking force pushes, requiring the `Verify Math Record Table` status check to pass, and enforcing these rules including administrators.
 
 ## Credits
 
