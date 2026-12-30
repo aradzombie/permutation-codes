@@ -56,3 +56,53 @@ All 29 staged witness files in `submissions/2026-12-30-initial-seed/witnesses/` 
 - **Montemanni, Barta, and Smith (2014):** R. Montemanni, J. Barta, and D. H. Smith, "Permutation codes: a new upper bound for M(7,5)", *Proc. 2014 Int. Conf. on Informatics and Advanced Computing (ICIAC)*, pp. 1-3 (2014) - cited for `M(7, 5) <= 122` (and via shortening, `M(8, 5) <= 8 * 122 = 976`).
 
 None of the cited authors have reviewed or endorsed this repository.
+
+## Worked Credit Examples (`HOW.md`)
+
+Use these four short templates to make sure every author, method, AI tool, and reviewer role stays cleanly separated.
+
+### (a) Building on a starting entry from this table or a paper
+```text
+Submitter: Jane Doe
+Original-Authors: Jane Doe (improved packing); starting core from D. H. Smith and R. Montemanni (2012)
+Digitized-By: Jane Doe
+Source-Reference: Original improvement over M(8,5) >= 616 (Smith and Montemanni, DCC 63(2):241-253, 2012)
+Prior-Work-Credit: Started from staged witness submissions/2026-12-30-initial-seed/witnesses/PA_616_8_5.txt and repacked 8 orbits
+AI-Tools-Used: no
+AI-Disclosure: None
+```
+
+### (b) Using an existing published method from scratch
+```text
+Submitter: Alex Kim
+Original-Authors: Alex Kim (new witness using contraction framework of S. Bereg, Z. Miller, L. G. Mojica, L. Morales, and I. H. Sudborough, 2019)
+Digitized-By: Alex Kim
+Source-Reference: Original construction; method from Bereg et al., DCC 87:2105-2128 (2019)
+Prior-Work-Credit: Contraction method of Bereg et al. (2019), implemented from scratch without external codebooks
+AI-Tools-Used: no
+AI-Disclosure: None
+```
+
+### (c) AI-assisted search and verification
+```text
+Submitter: Sam Patel
+Original-Authors: Sam Patel
+Digitized-By: Sam Patel
+Source-Reference: Original construction
+Prior-Work-Credit: None (from scratch)
+AI-Tools-Used: yes
+AI-Disclosure: Claude (Anthropic) helped draft the C++ orbit-clique search script; I compiled and ran the search myself and verified the output with python -I -B verifier/verify.py --table-root .
+```
+
+### (d) Independent review (maintainers only - never in `HOW.md`)
+Submitters never add `Reviewer:`, `Status: VERIFIED`, or `Verifier-Revision:` in `HOW.md` (the metadata checker rejects those headers). After an independent human reviewer who is not the submitter checks attribution and reruns `verifier/verify.py`, a maintainer promotes the witness to `table/witnesses/` and records the separate fields in `table/m_table.csv` and `table/history.csv`:
+```text
+original_authors: Sam Patel
+submitter: Sam Patel
+ai_tools_used: yes
+status: VERIFIED
+verifier_revision: <git-commit-or-tag>
+reviewer: Independent Reviewer Name   # must differ from submitter
+verified_utc: 2027-01-15
+```
+

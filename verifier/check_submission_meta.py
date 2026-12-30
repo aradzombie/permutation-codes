@@ -86,6 +86,20 @@ LOCAL_PATH_PATTERNS = (
     re.compile(r"(?i)/home/[a-z0-9._-]+/"),
 )
 
+NO_PLACEHOLDER_KEYS = (
+    "Submitter",
+    "Original-Authors",
+    "Digitized-By",
+    "Source-Reference",
+    "Prior-Work-Credit",
+    "Reuse-Rights",
+    "AI-Disclosure",
+    "Verifier-Command",
+)
+PLACEHOLDER_EXACT = {"tbd", "todo", "n/a", "na", "???", "placeholder", "fill in", "fixme"}
+PLACEHOLDER_TOKEN_RE = re.compile(r"(?i)(?:^|\b)(?:tbd|todo|placeholder|fixme)(?:\b|$)|<[^>]+>|\?\?\?")
+MISSING_AUTHOR_VALUES = {"", "none", "unknown", "n/a", "na"}
+
 
 def check_text_hygiene(path: Path) -> list[str]:
     errors: list[str] = []
@@ -138,6 +152,30 @@ def check_how_md(path: Path) -> list[str]:
     for req in REQUIRED_KEYS:
         if req not in headers or not headers[req]:
             errors.append(f"{path.name}: missing or empty required header '{req}'")
+
+    for pkey in NO_PLACEHOLDER_KEYS:
+        pval = headers.get(pkey, "").strip()
+        if not pval:
+            continue
+        if pval.lower() in PLACEHOLDER_EXACT or PLACEHOLDER_TOKEN_RE.search(pval):
+            errors.append(
+                f"{path.name}: header '{pkey}' contains placeholder text ('{pval}'); "
+                "please replace it with factual details (see CREDITS.md for examples)"
+            )
+
+    orig_val = headers.get("Original-Authors", "").strip()
+    src_val = headers.get("Source-Reference", "").strip()
+    prior_val = headers.get("Prior-Work-Credit", "").strip()
+    builds_on_prior = (
+        (bool(src_val) and not src_val.lower().startswith("original construction"))
+        or (bool(prior_val) and not prior_val.lower().startswith("none"))
+    )
+    if orig_val.lower() in MISSING_AUTHOR_VALUES and builds_on_prior:
+        errors.append(
+            f"{path.name}: Original-Authors cannot be '{orig_val}' when Source-Reference or "
+            "Prior-Work-Credit names a prior paper or starting entry; please name the original "
+            "authors so earlier researchers receive proper credit (see CREDITS.md)"
+        )
 
     if "Date-UTC" in headers and not DATE_RE.match(headers["Date-UTC"]):
         errors.append(f"{path.name}: Date-UTC '{headers['Date-UTC']}' must match YYYY-MM-DD")

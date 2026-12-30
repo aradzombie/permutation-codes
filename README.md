@@ -65,7 +65,12 @@ Note: `.github/ISSUE_TEMPLATE/` is intentionally omitted for v0.1; standard subm
 
 ## Credits
 
-Every row separates `original_authors`, `lb_source`, `ub_source`, `digitized_by`, `submitter`, `ai_tools_used`, and `reviewer`. Classical algebraic bounds and literature bounds credit their original authors (Bruck and Ryser 1949; Frankl and Deza 1977; Deza and Vanstone 1978; Blake, Cohen, and Deza 1979; Lam, Thiel, and Swiercz 1989; Klove 2000; Janiszczak and Staszewski 2008; Bogaerts 2010; Smith and Montemanni 2012; Bogaerts and Dukes 2014; Montemanni, Barta, and Smith 2014; Janiszczak, Lempken, Ostergard, and Staszewski 2015; Bereg, Morales, and Sudborough 2017; Bereg, Levy, and Sudborough 2018). See `CREDITS.md`.
+Every row separates `original_authors`, `lb_source`, `ub_source`, `digitized_by`, `submitter`, `ai_tools_used`, and `reviewer`. Classical algebraic bounds and literature bounds credit their original authors (Bruck and Ryser 1949; Frankl and Deza 1977; Deza and Vanstone 1978; Blake, Cohen, and Deza 1979; Lam, Thiel, and Swiercz 1989; Klove 2000; Janiszczak and Staszewski 2008; Bogaerts 2010; Smith and Montemanni 2012; Bogaerts and Dukes 2014; Montemanni, Barta, and Smith 2014; Janiszczak, Lempken, Ostergard, and Staszewski 2015; Bereg, Morales, and Sudborough 2017; Bereg, Levy, and Sudborough 2018). See `CREDITS.md` (including worked `HOW.md` credit examples).
+
+## Corrections and maintainer guides
+
+- [`CORRECTIONS.md`](CORRECTIONS.md): public log of post-release corrections, attribution fixes, and retractions.
+- [`MAINTAINER-REPLIES.md`](MAINTAINER-REPLIES.md): maintainer reply templates for helping contributors with formatting, credit, and verifier failures.
 
 ## License
 
