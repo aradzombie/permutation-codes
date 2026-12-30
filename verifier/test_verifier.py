@@ -327,6 +327,53 @@ def run_tests() -> None:
         assert not ok and any("RETRACTED entry must have a non-empty event_reason" in e for e in errs), f"Test 20 failed: {errs}"
         passed += 1
 
+        # 21. Unindexed outside-PR submission with broken witness (distance violation) rejected
+        t_unidx_bad = tmp / "t_unidx_bad"
+        _write_lf(t_unidx_bad / rel_w, GOOD_PA_4_4_4)
+        _write_lf(t_unidx_bad / "submissions/2026-12-30-demo/HOW.md", GOOD_HOW)
+        _write_lf(
+            t_unidx_bad / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,no,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_unidx_bad / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,no,,,2026-12-30,Initial\n",
+        )
+        bad_unidx_sub = t_unidx_bad / "submissions/2026-12-31-unindexed-bad"
+        _write_lf(bad_unidx_sub / "HOW.md", GOOD_HOW)
+        _write_lf(
+            bad_unidx_sub / "witnesses/PA_4_4_4.txt",
+            "# Broken unindexed witness\n0 1 2 3\n0 1 3 2\n2 3 0 1\n3 0 1 2\n",
+        )
+        ok, errs, _ = pv.verify_table(t_unidx_bad)
+        assert not ok and any("Unindexed submission witness" in e and "DISTANCE_VIOLATION" in e for e in errs), f"Test 21 failed: {errs}"
+        passed += 1
+
+        # 22. Unindexed outside-PR submission with valid witness passes BOTH verify.py and check_submission_meta.py
+        t_unidx_good = tmp / "t_unidx_good"
+        _write_lf(t_unidx_good / rel_w, GOOD_PA_4_4_4)
+        _write_lf(t_unidx_good / "submissions/2026-12-30-demo/HOW.md", GOOD_HOW)
+        _write_lf(
+            t_unidx_good / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,no,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_unidx_good / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,no,,,2026-12-30,Initial\n",
+        )
+        good_unidx_sub = t_unidx_good / "submissions/2026-12-31-unindexed-good"
+        _write_lf(good_unidx_sub / "HOW.md", GOOD_HOW)
+        _write_lf(good_unidx_sub / "witnesses/PA_4_4_4.txt", GOOD_PA_4_4_4)
+        ok, errs, counts = pv.verify_table(t_unidx_good)
+        assert ok and counts["unindexed_witnesses_checked"] == 1, f"Test 22 verify failed: {errs} {counts}"
+        meta_errs = csm.check_submission_dir(good_unidx_sub)
+        assert meta_errs == [], f"Test 22 meta failed: {meta_errs}"
+        passed += 1
+
     print(f"ALL {passed}/{passed} VERIFIER, HISTORY, AND METADATA SELF-TESTS PASSED.")
 
 

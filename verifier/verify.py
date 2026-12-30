@@ -111,6 +111,7 @@ ALLOWED_RECORD_STATES = {"ACTIVE", "SUPERSEDED", "RETRACTED"}
 
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+PA_FILENAME_RE = re.compile(r"^PA_(\d+)_(\d+)_(\d+)\.txt$")
 LOCAL_PATH_PATTERNS = (
     re.compile(r"(?i)[a-z]:\\users\\"),
     re.compile(r"(?i)[a-z]:/users/"),
@@ -496,7 +497,16 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
     rows_by_nd: dict[tuple[int, int], tuple[int, int | None, str]] = {}
     table_meta: dict[str, dict] = {}
     verified_witnesses: dict[str, tuple[str, int]] = {}
-    counts = {"rows": 0, "VERIFIED": 0, "STAGED": 0, "CITED": 0, "OPEN": 0, "RETRACTED": 0, "witnesses_checked": 0}
+    counts = {
+        "rows": 0,
+        "VERIFIED": 0,
+        "STAGED": 0,
+        "CITED": 0,
+        "OPEN": 0,
+        "RETRACTED": 0,
+        "witnesses_checked": 0,
+        "unindexed_witnesses_checked": 0,
+    }
 
     with csv_path.open("r", encoding="ascii", newline="") as f:
         reader = csv.DictReader(f)
@@ -651,6 +661,39 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
 
     errors.extend(verify_history(root, table_meta, verified_witnesses))
 
+    # Also verify EVERY unindexed witness file under submissions/ (for outside PRs that do not touch m_table.csv yet)
+    subs_root = root / "submissions"
+    if subs_root.is_dir():
+        for fp in sorted(subs_root.rglob("*")):
+            if not fp.is_file() or fp.name in ("HOW.md", "README.md"):
+                continue
+            rel = fp.relative_to(root).as_posix()
+            if rel in verified_witnesses:
+                continue
+            m_fn = PA_FILENAME_RE.match(fp.name)
+            if not m_fn:
+                errors.append(
+                    f"Unindexed submission file '{rel}': filename must match PA_<M>_<n>_<d>.txt"
+                )
+                continue
+            exp_m, exp_n, exp_d = int(m_fn.group(1)), int(m_fn.group(2)), int(m_fn.group(3))
+            if not (1 <= exp_d <= exp_n) or exp_m < 1:
+                errors.append(
+                    f"Unindexed submission witness '{rel}': invalid parameters M={exp_m}, n={exp_n}, d={exp_d}"
+                )
+                continue
+            singleton = math.factorial(exp_n) // math.factorial(exp_d - 1)
+            if exp_m > singleton:
+                errors.append(
+                    f"Unindexed submission witness '{rel}': M={exp_m} exceeds Singleton bound {singleton}"
+                )
+                continue
+            ok, msg, _ = verify_codebook_file(fp, expected_n=exp_n, expected_d=exp_d, expected_m=exp_m)
+            if not ok:
+                errors.append(f"Unindexed submission witness '{rel}': {msg}")
+            else:
+                counts["unindexed_witnesses_checked"] += 1
+
     return len(errors) == 0, errors, counts
 
 
@@ -685,7 +728,7 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"PASS table verification: {counts['rows']} rows "
                 f"(VERIFIED={counts['VERIFIED']}, STAGED={counts['STAGED']}, CITED={counts['CITED']}, OPEN={counts['OPEN']}), "
-                f"{counts['witnesses_checked']} witnesses checked cleanly."
+                f"{counts['witnesses_checked']} indexed witnesses + {counts['unindexed_witnesses_checked']} unindexed submission witnesses checked cleanly."
             )
             return 0
         for e in errs:
