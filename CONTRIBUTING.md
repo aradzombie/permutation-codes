@@ -53,7 +53,11 @@ Name the original authors of any result you did not find yourself, and the sourc
 
 ## Why we ask about credit
 
-On one of my first covering-array submissions to another public table, I missed credits on rows that built on other people's constructions. I had told my AI tools to credit everyone, but that instruction didn't carry over between projects and we didn't double-check before sending. I caught it afterward, sent a full correction to the table's maintainer, and changed our process: before I send anything, I compare each row with its source and check whose names should go alongside mine. That experience is why these rules exist: whose work did you start from, how was it made, and how should everyone be credited? If you're unsure, tell us what you know and we'll help trace it together.
+On one of my first covering-array submissions to another public table, I missed credits. I used AI to help prepare the arrays and the submission, and we skipped a final check against that table's credit rules, so rows built on other people's constructions went out with only my name. When I spotted it, I sent a row-by-row correction, and the table's maintainer applied it. Now, before I send anything, I compare each row with its source and check whose names should go alongside mine.
+
+That's why we ask before we list a result here: which construction or entry did you start from, who made it, and what did you change? If you're unsure, send what you know, and we'll help trace the credit together.
+
+Josh Means
 
 ## Corrections and retractions
 

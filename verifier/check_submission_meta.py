@@ -34,6 +34,8 @@ FORBIDDEN_KEYS = {
     "verifier-revision",
     "verified-utc",
     "verified-by",
+    "approved-by",
+    "approved",
 }
 
 ALLOWED_TABLES = {
@@ -96,9 +98,9 @@ NO_PLACEHOLDER_KEYS = (
     "AI-Disclosure",
     "Verifier-Command",
 )
-PLACEHOLDER_EXACT = {"tbd", "todo", "n/a", "na", "???", "placeholder", "fill in", "fixme"}
+PLACEHOLDER_EXACT = {"tbd", "todo", "n/a", "na", "???", "?", "-", "--", "placeholder", "fill in", "fixme"}
 PLACEHOLDER_TOKEN_RE = re.compile(r"(?i)(?:^|\b)(?:tbd|todo|placeholder|fixme)(?:\b|$)|<[^>]+>|\?\?\?")
-MISSING_AUTHOR_VALUES = {"", "none", "unknown", "n/a", "na"}
+MISSING_AUTHOR_VALUES = {"", "none", "unknown", "n/a", "na", "-", "--"}
 
 
 def check_text_hygiene(path: Path) -> list[str]:
@@ -163,6 +165,12 @@ def check_how_md(path: Path) -> list[str]:
                 "please replace it with factual details (see CREDITS.md for examples)"
             )
 
+    sub_val = headers.get("Submitter", "").strip()
+    if sub_val.lower() in MISSING_AUTHOR_VALUES:
+        errors.append(
+            f"{path.name}: Submitter cannot be '{sub_val}'; please provide a public name or handle"
+        )
+
     orig_val = headers.get("Original-Authors", "").strip()
     src_val = headers.get("Source-Reference", "").strip()
     prior_val = headers.get("Prior-Work-Credit", "").strip()
@@ -170,12 +178,18 @@ def check_how_md(path: Path) -> list[str]:
         (bool(src_val) and not src_val.lower().startswith("original construction"))
         or (bool(prior_val) and not prior_val.lower().startswith("none"))
     )
-    if orig_val.lower() in MISSING_AUTHOR_VALUES and builds_on_prior:
-        errors.append(
-            f"{path.name}: Original-Authors cannot be '{orig_val}' when Source-Reference or "
-            "Prior-Work-Credit names a prior paper or starting entry; please name the original "
-            "authors so earlier researchers receive proper credit (see CREDITS.md)"
-        )
+    if orig_val.lower() in MISSING_AUTHOR_VALUES:
+        if builds_on_prior:
+            errors.append(
+                f"{path.name}: Original-Authors cannot be '{orig_val}' when Source-Reference or "
+                "Prior-Work-Credit names a prior paper or starting entry; please name the original "
+                "authors so earlier researchers receive proper credit (see CREDITS.md)"
+            )
+        else:
+            errors.append(
+                f"{path.name}: Original-Authors cannot be '{orig_val}'; even for a from-scratch "
+                "construction, please name the author(s) (see CREDITS.md)"
+            )
 
     if "Date-UTC" in headers and not DATE_RE.match(headers["Date-UTC"]):
         errors.append(f"{path.name}: Date-UTC '{headers['Date-UTC']}' must match YYYY-MM-DD")
@@ -222,9 +236,16 @@ def check_submission_dir(sub_dir: Path) -> list[str]:
         if item.suffix.lower() in FORBIDDEN_EXTENSIONS:
             errors.append(f"{item.name}: forbidden executable/archive/code extension '{item.suffix}'")
             continue
-        if item.name != "HOW.md":
-            data_files.append(item)
-            errors.extend(check_text_hygiene(item))
+        if item == how_path:
+            continue
+        if item.name.upper() == "HOW.MD":
+            errors.append(
+                f"{item.relative_to(sub_dir).as_posix()}: nested HOW.md is forbidden; "
+                "place a single HOW.md directly inside the submission folder"
+            )
+            continue
+        data_files.append(item)
+        errors.extend(check_text_hygiene(item))
 
     if not data_files:
         if how_path.is_file():

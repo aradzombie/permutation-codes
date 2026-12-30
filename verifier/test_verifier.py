@@ -512,6 +512,58 @@ def run_tests() -> None:
         assert csm.check_submission_dir(inj_bad_sub) == [], "Test 27c failed"
         passed += 1
 
+        # 28. Nested submissions/<slug>/witnesses/HOW.md (spoofed Status/Approved-By or zero witnesses) rejected
+        t_nested = tmp / "t_nested"
+        _write_lf(t_nested / rel_w, GOOD_PA_4_4_4)
+        _write_lf(t_nested / "submissions/2026-12-30-demo/HOW.md", GOOD_HOW)
+        _write_lf(
+            t_nested / "table/m_table.csv",
+            TABLE_HEADER
+            + f"4,4,4,4,PROVED_OPTIMAL,STAGED,,,Blake-Cohen-Deza 1979,Deza-Vanstone 1978,Blake-Cohen-Deza 1979,Test User,Test User,no,,,,demo,4,{rel_w},{sha},verify.py\n",
+        )
+        _write_lf(
+            t_nested / "table/history.csv",
+            HIST_HEADER
+            + f"E001,M(4;4),4,ACTIVE,,STAGED,{rel_w},{sha},Blake-Cohen-Deza 1979,Test User,Test User,no,,,2026-12-30,Initial\n",
+        )
+        nested_sub = t_nested / "submissions/2026-12-31-nested-how"
+        _write_lf(nested_sub / "HOW.md", GOOD_HOW)
+        _write_lf(
+            nested_sub / "witnesses/HOW.md",
+            "Status: VERIFIED\nApproved-By: Maintainer\n" + GOOD_HOW,
+        )
+        ok_nt, errs_nt, _ = pv.verify_table(t_nested)
+        assert not ok_nt and any("nested HOW.md is forbidden" in e for e in errs_nt), f"Test 28a failed: {errs_nt}"
+        errs_nm = csm.check_submission_dir(nested_sub)
+        assert any("nested HOW.md is forbidden" in e for e in errs_nm), f"Test 28b failed: {errs_nm}"
+        assert any("contains no data file besides HOW.md" in e for e in errs_nm), f"Test 28c failed: {errs_nm}"
+        # Also verify Approved-By header in a top-level HOW.md is rejected
+        bad_appr = tmp / "HOW_approved.md"
+        _write_lf(bad_appr, "Approved-By: Maintainer\n" + GOOD_HOW)
+        assert any("forbidden self-verification header 'Approved-By'" in e for e in csm.check_how_md(bad_appr)), "Test 28d failed"
+        passed += 1
+
+        # 29. Submitter/Original-Authors placeholders (-, TBD, None, unknown) rejected even for from-scratch submissions
+        scratch_how = (
+            GOOD_HOW.replace("Source-Reference: Blake, Cohen, and Deza (1979)", "Source-Reference: Original construction")
+            .replace("Prior-Work-Credit: None (from scratch)", "Prior-Work-Credit: None (from scratch)")
+        )
+        for field, bad_val in [
+            ("Submitter", "TBD"),
+            ("Submitter", "-"),
+            ("Submitter", "None"),
+            ("Original-Authors", "TBD"),
+            ("Original-Authors", "-"),
+            ("Original-Authors", "None"),
+            ("Original-Authors", "unknown"),
+        ]:
+            old_line = "Submitter: Test User" if field == "Submitter" else "Original-Authors: Blake, Cohen, and Deza (1979)"
+            h_fp = tmp / f"HOW_{field}_{bad_val}.md"
+            _write_lf(h_fp, scratch_how.replace(old_line, f"{field}: {bad_val}"))
+            errs_sc = csm.check_how_md(h_fp)
+            assert errs_sc, f"Test 29 failed to reject {field}: {bad_val} on from-scratch submission"
+        passed += 1
+
     print(f"ALL {passed}/{passed} VERIFIER, HISTORY, AND METADATA SELF-TESTS PASSED.")
 
 

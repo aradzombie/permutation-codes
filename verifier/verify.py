@@ -715,9 +715,18 @@ def verify_table(root: pathlib.Path) -> tuple[bool, list[str], dict]:
     subs_root = root / "submissions"
     if subs_root.is_dir():
         for fp in sorted(subs_root.rglob("*")):
-            if not fp.is_file() or fp.name in ("HOW.md", "README.md"):
+            if not fp.is_file():
                 continue
             rel = fp.relative_to(root).as_posix()
+            if fp.name == "HOW.md" and fp.parent.parent == subs_root:
+                continue
+            if fp.name.upper() == "HOW.MD":
+                errors.append(
+                    f"Unindexed submission file '{rel}': nested HOW.md is forbidden (only submissions/<slug>/HOW.md is permitted)"
+                )
+                continue
+            if fp.name == "README.md" and fp.parent == subs_root:
+                continue
             if rel in verified_witnesses:
                 continue
             m_fn = PA_FILENAME_RE.match(fp.name)
