@@ -198,15 +198,16 @@ def check_how_md(path: Path) -> list[str]:
         pval = headers.get(pkey, "").strip()
         if not pval:
             continue
+        pnorm = " ".join(pval.split()).lower()
         disallowed = SHARED_PLACEHOLDERS - {"none"} if pkey in NONE_ALLOWED_KEYS else SHARED_PLACEHOLDERS
-        if pval.lower() in disallowed or PLACEHOLDER_TOKEN_RE.search(pval):
+        if pnorm in disallowed or PLACEHOLDER_TOKEN_RE.search(pnorm):
             errors.append(
                 f"{path.name}: header '{pkey}' contains placeholder text ('{pval}'); "
                 "please replace it with factual details (see CREDITS.md for examples)"
             )
 
     sub_val = headers.get("Submitter", "").strip()
-    if sub_val.lower() in SHARED_PLACEHOLDERS:
+    if " ".join(sub_val.split()).lower() in SHARED_PLACEHOLDERS:
         errors.append(
             f"{path.name}: Submitter cannot be '{sub_val}'; please provide a public name or handle"
         )
@@ -215,10 +216,10 @@ def check_how_md(path: Path) -> list[str]:
     src_val = headers.get("Source-Reference", "").strip()
     prior_val = headers.get("Prior-Work-Credit", "").strip()
     builds_on_prior = (
-        (bool(src_val) and (src_val.lower() != "original construction" or bool(PRIOR_WORK_CUE_RE.search(src_val))))
+        (bool(src_val) and (" ".join(src_val.split()).lower() != "original construction" or bool(PRIOR_WORK_CUE_RE.search(src_val))))
         or (bool(prior_val) and not prior_val.lower().startswith("none"))
     )
-    if orig_val.lower() in SHARED_PLACEHOLDERS:
+    if " ".join(orig_val.split()).lower() in SHARED_PLACEHOLDERS:
         if builds_on_prior:
             errors.append(
                 f"{path.name}: Original-Authors cannot be '{orig_val}' when Source-Reference or "
