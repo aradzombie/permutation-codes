@@ -85,8 +85,8 @@ AI tools may help, and their use must be disclosed in every submission. See `AI_
 Each table has its own repository and follows the same standard.
 
 - Permutation codes: https://github.com/aradzombie/permutation-codes
-- Difference sets and circulant weighing matrices: https://github.com/aradzombie/difference-sets
-- Difference triangle sets: coming soon
+- Difference triangle sets: https://github.com/aradzombie/difference-triangle-sets
+- Difference sets and circulant weighing matrices: coming soon
 
 ## Maintainer
 
