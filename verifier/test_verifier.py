@@ -650,6 +650,30 @@ def run_tests() -> None:
         assert not ok_lo and any("loose files directly under submissions/ are forbidden" in e for e in errs_lo), f"Test 33c failed: {errs_lo}"
         passed += 1
 
+        # 34. Consecutive inner whitespace collapsed before placeholder check (reject "To  Be   Determined" and "your   name", allow real multi-word names)
+        ws_tbd = tmp / "HOW_ws_tbd.md"
+        _write_lf(
+            ws_tbd,
+            GOOD_HOW.replace("Original-Authors: Blake, Cohen, and Deza (1979)", "Original-Authors: To  Be   Determined"),
+        )
+        errs_wt = csm.check_how_md(ws_tbd)
+        assert any("Original-Authors" in e and "placeholder" in e for e in errs_wt), f"Test 34a failed: {errs_wt}"
+
+        ws_yn = tmp / "HOW_ws_yourname.md"
+        _write_lf(ws_yn, GOOD_HOW.replace("Submitter: Test User", "Submitter: your   name"))
+        errs_wy = csm.check_how_md(ws_yn)
+        assert any("Submitter" in e and "placeholder" in e for e in errs_wy), f"Test 34b failed: {errs_wy}"
+
+        ws_good = tmp / "HOW_ws_realname.md"
+        _write_lf(
+            ws_good,
+            GOOD_HOW.replace("Submitter: Test User", "Submitter: Mary Jane Watson")
+            .replace("Original-Authors: Blake, Cohen, and Deza (1979)", "Original-Authors: Ada Augusta King"),
+        )
+        errs_wg = csm.check_how_md(ws_good)
+        assert errs_wg == [], f"Test 34c failed on real multi-word name: {errs_wg}"
+        passed += 1
+
     print(f"ALL {passed}/{passed} VERIFIER, HISTORY, AND METADATA SELF-TESTS PASSED.")
 
 
